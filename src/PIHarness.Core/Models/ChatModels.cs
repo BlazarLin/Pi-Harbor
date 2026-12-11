@@ -57,7 +57,7 @@ public sealed record TurnMetrics(TokenUsage Usage, TimeSpan? Duration)
         return $"⏱ {duration}  ·  Tokens {TotalTokens:N0}（输入 {Input:N0} / 输出 {Output:N0} / 缓存 {CacheRead:N0}）";
     }
 
-    private static string FormatDuration(TimeSpan duration)
+    public static string FormatDuration(TimeSpan duration)
     {
         if (duration.TotalSeconds < 1)
         {

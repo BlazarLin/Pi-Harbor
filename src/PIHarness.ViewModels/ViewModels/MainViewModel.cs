@@ -28,7 +28,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public const string ProductName = "Pi Harbor";
     public const string ProductSubtitle = "Pi Session Desk";
     public static string ApplicationVersion =>
-        typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "1.9.0";
+        typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "2.0.0";
     private readonly string _sessionRoot;
     private readonly Func<PiRpcClient> _rpcClientFactory;
     private readonly SessionCatalog _catalog;
@@ -120,6 +120,27 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string MessageCountText => Active.MessageCountText;
     public bool HasNoMessages => Active.HasNoMessages;
     public string TotalTokensText => Active.TotalTokensText;
+    public string TotalTokensValueText => Active.TotalTokensValueText;
+    public string InputTokensText => Active.InputTokensText;
+    public string OutputTokensText => Active.OutputTokensText;
+    public string CacheReadTokensText => Active.CacheReadTokensText;
+    public string CacheWriteTokensText => Active.CacheWriteTokensText;
+    public string ReasoningTokensText => Active.ReasoningTokensText;
+    public string CacheHitRatioText => Active.CacheHitRatioText;
+    public double InputBarRatio => Active.InputBarRatio;
+    public double OutputBarRatio => Active.OutputBarRatio;
+    public double CacheBarRatio => Active.CacheBarRatio;
+    public TimeSpan? LastTurnDuration => Active.LastTurnDuration;
+    public string LastTurnDurationText => Active.LastTurnDurationText;
+    public string LastTurnTokensText => Active.LastTurnTokensText;
+    public TimeSpan ActiveTurnElapsed => Active.ActiveTurnElapsed;
+    public int ToolCallCount => Active.ToolCallCount;
+    public int ToolErrorCount => Active.ToolErrorCount;
+    public string ToolSummaryText => Active.ToolSummaryText;
+    public string CurrentProjectName => Active.CurrentProjectName;
+    public string ThinkingPhaseText => Active.ThinkingPhaseText;
+    public ObservableCollection<DetectedOutputFile> DetectedOutputFiles => Active.DetectedOutputFiles;
+    public bool HasDetectedOutputFiles => Active.HasDetectedOutputFiles;
     public bool IsLoadingHistory => Active.IsLoadingHistory;
 
     /// <summary>Number of open conversations that finished (or failed) without being viewed.</summary>
@@ -263,7 +284,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         nameof(InputText), nameof(CurrentTitle), nameof(CurrentCwd), nameof(ModelText), nameof(SelectedModel),
         nameof(StatusText), nameof(CanEditComposer), nameof(SelectedSessionPath), nameof(State), nameof(CanSend), nameof(CanSwitchSession),
         nameof(CanChangeModel), nameof(IsStreaming), nameof(CanReconnect), nameof(CanReload), nameof(IsBusy), nameof(PendingCountText), nameof(EmptyConversationText),
-        nameof(MessageCountText), nameof(HasNoMessages), nameof(TotalTokensText), nameof(IsLoadingHistory),
+        nameof(MessageCountText), nameof(HasNoMessages), nameof(TotalTokensText), nameof(TotalTokensValueText),
+        nameof(InputTokensText), nameof(OutputTokensText), nameof(CacheReadTokensText), nameof(CacheWriteTokensText),
+        nameof(ReasoningTokensText), nameof(CacheHitRatioText), nameof(InputBarRatio), nameof(OutputBarRatio), nameof(CacheBarRatio),
+        nameof(LastTurnDuration), nameof(LastTurnDurationText), nameof(LastTurnTokensText), nameof(ToolCallCount),
+        nameof(ToolErrorCount), nameof(ToolSummaryText), nameof(CurrentProjectName), nameof(ThinkingPhaseText),
+        nameof(DetectedOutputFiles), nameof(HasDetectedOutputFiles), nameof(IsLoadingHistory),
         nameof(SendCommand), nameof(StopCommand), nameof(ReconnectCommand), nameof(ReloadCommand),
     ];
 

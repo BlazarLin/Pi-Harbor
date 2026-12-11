@@ -15,12 +15,14 @@ public sealed partial class ConversationViewModel
         if (args.Action == NotifyCollectionChangedAction.Add && args.NewItems is not null)
         {
             foreach (ChatItemViewModel item in args.NewItems) ProjectItem(item, DisplayMessages);
+            RecountTools();
             return;
         }
         _activityGroup = null;
         var items = new List<ChatItemViewModel>();
         foreach (var item in Messages) ProjectItem(item, items);
         DisplayMessages.ReplaceAll(items);
+        RecountTools();
     }
 
     private void ProjectItem(ChatItemViewModel item, ICollection<ChatItemViewModel> destination)

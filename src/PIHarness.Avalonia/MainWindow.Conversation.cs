@@ -30,6 +30,7 @@ public partial class MainWindow
     private ScrollViewer? _messageScrollViewer;
     private bool _pendingScroll;
     private bool _isProgrammaticScroll;
+    private DateTimeOffset _programmaticScrollUntilUtc = DateTimeOffset.MinValue;
     private bool _suppressModelSelectionChanged;
 
     private void InitializeConversationSurface()
@@ -116,6 +117,7 @@ public partial class MainWindow
 
     private void OnMessagePointerWheelChanged(object? sender, PointerWheelEventArgs args)
     {
+        _programmaticScrollUntilUtc = DateTimeOffset.MinValue;
         _scrollCoordinator.OnUserWheel((int)(args.Delta.Y * 120));
         if (args.Delta.Y > 0)
         {
@@ -133,7 +135,17 @@ public partial class MainWindow
         }
 
         var distanceFromBottom = Math.Max(0, scrollViewer.Extent.Height - scrollViewer.Viewport.Height - scrollViewer.Offset.Y);
-        if (args.ExtentDelta.Y > 0 && Math.Abs(args.OffsetDelta.Y) < 0.5)
+        if (_scrollCoordinator.IsFollowingLatest && DateTimeOffset.UtcNow <= _programmaticScrollUntilUtc)
+        {
+            if (distanceFromBottom > 1.0)
+            {
+                ScrollToBottomIfNeeded();
+            }
+
+            return;
+        }
+
+        if (args.ExtentDelta.Y > 0 && args.OffsetDelta.Y >= -0.5)
         {
             if (_scrollCoordinator.ShouldFollowExtentChange)
             {
@@ -228,6 +240,7 @@ public partial class MainWindow
             }
 
             _isProgrammaticScroll = true;
+            _programmaticScrollUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(350);
             try
             {
                 MessageList.ScrollIntoView(_viewModel.DisplayMessages[^1]);

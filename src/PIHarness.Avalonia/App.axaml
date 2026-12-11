@@ -7,15 +7,17 @@
              RequestedThemeVariant="Dark">
     <Application.Styles>
         <FluentTheme />
+
+        <!-- Flat button (Obsidian crisp hover) -->
         <Style Selector="Button.flat">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Padding" Value="10,6" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Name="Root" Background="{TemplateBinding Background}" CornerRadius="6"
+                    <Border Name="Root" Background="{TemplateBinding Background}" CornerRadius="7"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -31,16 +33,94 @@
             <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
         </Style>
         <Style Selector="Button.flat:disabled">
-            <Setter Property="Opacity" Value="0.42" />
+            <Setter Property="Opacity" Value="0.40" />
         </Style>
-        <Style Selector="Button.accent">
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Padding" Value="16,9" />
+
+        <!-- Obsidian Icon Rail button -->
+        <Style Selector="Button.rail-btn">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border Name="AccentRoot" Background="{TemplateBinding Background}" CornerRadius="16"
+                    <Border Name="RailRoot" Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent" BorderThickness="1" CornerRadius="10">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.rail-btn:pointerover /template/ Border#RailRoot">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Button.rail-btn:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.rail-btn.active /template/ Border#RailRoot">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.rail-btn.active">
+            <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}" />
+        </Style>
+        <Style Selector="Button.rail-btn:disabled">
+            <Setter Property="Opacity" Value="0.38" />
+        </Style>
+
+        <!-- Compact subtle action pill (sub-header & inspector controls) -->
+        <Style Selector="Button.pill">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="PillRoot" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="7" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.pill:pointerover /template/ Border#PillRoot">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource StrongBorderBrush}" />
+        </Style>
+        <Style Selector="Button.pill:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.pill.active /template/ Border#PillRoot">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.pill.active">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Button.pill:disabled">
+            <Setter Property="Opacity" Value="0.40" />
+        </Style>
+
+        <!-- Primary Obsidian Accent CTA -->
+        <Style Selector="Button.accent">
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Padding" Value="15,8" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="AccentRoot" Background="{TemplateBinding Background}" CornerRadius="11"
                             Padding="{TemplateBinding Padding}">
                         <ContentPresenter Content="{TemplateBinding Content}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -49,14 +129,43 @@
             </Setter>
         </Style>
         <Style Selector="Button.accent:pointerover /template/ Border#AccentRoot">
-            <Setter Property="Background" Value="#9087F2" />
+            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
         </Style>
         <Style Selector="Button.accent:pressed /template/ Border#AccentRoot">
-            <Setter Property="Background" Value="#665BCB" />
+            <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
         </Style>
         <Style Selector="Button.accent:disabled">
-            <Setter Property="Opacity" Value="0.45" />
+            <Setter Property="Opacity" Value="0.42" />
         </Style>
+
+        <!-- Output file attachment card button -->
+        <Style Selector="Button.output-file-card">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="FileCardRoot"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalContentAlignment="Left"
+                                          VerticalContentAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.output-file-card:pointerover /template/ Border#FileCardRoot">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <!-- Obsidian Input Box -->
         <Style Selector="TextBox.harbor">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
@@ -64,17 +173,18 @@
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style Selector="TextBox">
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
-        <!-- Composer input: borderless like the WPF PromptBox (sits directly on the panel). -->
+
+        <!-- Composer input: borderless directly on the floating capsule -->
         <Style Selector="TextBox.composer">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource AccentHoverBrush}" />
             <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
             <Style.Resources>
                 <SolidColorBrush x:Key="TextControlBackground">Transparent</SolidColorBrush>
@@ -89,17 +199,17 @@
                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                 <Thickness x:Key="TextControlBorderThemeThicknessPointerOver">0</Thickness>
                 <Thickness x:Key="TextControlBorderThemeThicknessDisabled">0</Thickness>
-                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#777272" />
-                <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#777272" />
-                <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#777272" />
+                <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#667085" />
+                <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#667085" />
+                <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#667085" />
             </Style.Resources>
         </Style>
 
         <!-- Sidebar session cards -->
         <Style Selector="Border.session-card">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BorderThickness" Value="2.5,0,0,0" />
             <Setter Property="BorderBrush" Value="Transparent" />
         </Style>
         <Style Selector="Border.session-card:pointerover">
@@ -117,12 +227,12 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
-        <!-- Conversation tab chips -->
+        <!-- Top chrome conversation tab chips -->
         <Style Selector="Border.tab-chip">
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style Selector="Border.tab-chip:pointerover">
             <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
@@ -136,14 +246,31 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
-        <!-- Message bubbles & tool cards (use style classes so .highlighted and .tool-error override local defaults) -->
+        <!-- Inspector telemetry cards -->
+        <Style Selector="Border.inspector-card">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
+
+        <!-- Live thinking / streaming banner -->
+        <Style Selector="Border.thinking-live-banner">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
+
+        <!-- Message bubbles & timeline tool cards -->
         <Style Selector="Border.msg-user">
             <Setter Property="Background" Value="{DynamicResource UserBubbleBrush}" />
-            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource UserBubbleBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="Border.msg-queued">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
@@ -153,28 +280,28 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="Border.msg-system">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style Selector="Border.msg-error">
-            <Setter Property="Background" Value="#392525" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style Selector="Border.msg-thinking">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
-        <Style Selector="Border.tool-card">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
+        <Style Selector="Border.msg-error">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-thinking">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.tool-card">
+            <Setter Property="Background" Value="{DynamicResource CodeSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
         <Style Selector="Border.tool-card.tool-error">
-            <Setter Property="Background" Value="#392525" />
-            <Setter Property="BorderBrush" Value="#7A3B3B" />
+            <Setter Property="Background" Value="{DynamicResource ErrorSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBorderBrush}" />
         </Style>
         <Style Selector="TextBlock.tool-status-badge">
             <Setter Property="Text" Value="•" />
@@ -183,11 +310,11 @@
         </Style>
         <Style Selector="TextBlock.tool-status-badge.tool-done">
             <Setter Property="Text" Value="✓" />
-            <Setter Property="Foreground" Value="#7FD1AE" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
         </Style>
         <Style Selector="TextBlock.tool-status-badge.tool-running">
             <Setter Property="Text" Value="◌" />
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource CyanAccentBrush}" />
         </Style>
         <Style Selector="TextBlock.tool-status-badge.tool-error">
             <Setter Property="Text" Value="✕" />
@@ -206,26 +333,67 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
+        <!-- Refined Expander styling to eliminate heavy nested boxes -->
+        <Style Selector="Expander.timeline-expander">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Expander.activity-expander">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
     </Application.Styles>
+
     <Application.Resources>
         <ResourceDictionary>
-            <!-- Pi Harbor dark palette (mirrors Themes/Colors.xaml). -->
-            <SolidColorBrush x:Key="WindowBrush" Color="#171717" />
-            <SolidColorBrush x:Key="SidebarBrush" Color="#1D1C1C" />
-            <SolidColorBrush x:Key="PanelBrush" Color="#232222" />
-            <SolidColorBrush x:Key="HoverBrush" Color="#2B2A2A" />
-            <SolidColorBrush x:Key="SelectedBrush" Color="#343232" />
-            <SolidColorBrush x:Key="CurrentSessionBrush" Color="#454064" />
-            <SolidColorBrush x:Key="BorderBrush" Color="#383636" />
-            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#A8A3A3" />
-            <SolidColorBrush x:Key="MutedTextBrush" Color="#777272" />
-            <SolidColorBrush x:Key="AccentBrush" Color="#7D73EA" />
-            <SolidColorBrush x:Key="UserBubbleBrush" Color="#37334F" />
-            <SolidColorBrush x:Key="ErrorBrush" Color="#F18B8B" />
-            <SolidColorBrush x:Key="StarBrush" Color="#E8B93E" />
-            <SolidColorBrush x:Key="UnreadBrush" Color="#7D73EA" />
-            <SolidColorBrush x:Key="HighlightBrush" Color="#4A4470" />
+            <!-- Pi Harbor 2.0 Obsidian Command palette -->
+            <SolidColorBrush x:Key="RailBrush" Color="#0A0C10" />
+            <SolidColorBrush x:Key="WindowBrush" Color="#0D0F14" />
+            <SolidColorBrush x:Key="SidebarBrush" Color="#11141B" />
+            <SolidColorBrush x:Key="PanelBrush" Color="#161A23" />
+            <SolidColorBrush x:Key="ElevatedPanelBrush" Color="#1C212D" />
+            <SolidColorBrush x:Key="CodeSurfaceBrush" Color="#0A0C11" />
+            <SolidColorBrush x:Key="HoverBrush" Color="#212736" />
+            <SolidColorBrush x:Key="SelectedBrush" Color="#283044" />
+            <SolidColorBrush x:Key="CurrentSessionBrush" Color="#242B49" />
+            <SolidColorBrush x:Key="BorderBrush" Color="#252A36" />
+            <SolidColorBrush x:Key="StrongBorderBrush" Color="#32394A" />
+            <SolidColorBrush x:Key="PrimaryTextBrush" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#98A2B3" />
+            <SolidColorBrush x:Key="MutedTextBrush" Color="#667085" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#6E7BFF" />
+            <SolidColorBrush x:Key="AccentHoverBrush" Color="#8590FF" />
+            <SolidColorBrush x:Key="AccentPressedBrush" Color="#5763DB" />
+            <SolidColorBrush x:Key="CyanAccentBrush" Color="#38BDF8" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
+            <SolidColorBrush x:Key="UserBubbleBrush" Color="#1B2032" />
+            <SolidColorBrush x:Key="UserBubbleBorderBrush" Color="#323B63" />
+            <SolidColorBrush x:Key="ErrorBrush" Color="#F87171" />
+            <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#2A181C" />
+            <SolidColorBrush x:Key="ErrorBorderBrush" Color="#5C2A32" />
+            <SolidColorBrush x:Key="StarBrush" Color="#FBBF24" />
+            <SolidColorBrush x:Key="UnreadBrush" Color="#6E7BFF" />
+            <SolidColorBrush x:Key="HighlightBrush" Color="#31396B" />
+
+            <!-- Crisp Vector PathIcon Geometries -->
+            <StreamGeometry x:Key="IconChat">M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z</StreamGeometry>
+            <StreamGeometry x:Key="IconOverview">M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z</StreamGeometry>
+            <StreamGeometry x:Key="IconPlus">M12 5v14M5 12h14</StreamGeometry>
+            <StreamGeometry x:Key="IconRefresh">M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5</StreamGeometry>
+            <StreamGeometry x:Key="IconSettings">M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm7.4-2a7.5 7.5 0 0 0 .1-1 7.5 7.5 0 0 0-.1-1l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.7h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5 2.1 1.6a7.5 7.5 0 0 0-.1 1 7.5 7.5 0 0 0 .1 1l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5-2.1-1.6z</StreamGeometry>
+            <StreamGeometry x:Key="IconSearch">M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm10 17-4.35-4.35</StreamGeometry>
+            <StreamGeometry x:Key="IconExport">M12 3v12M7 8l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2</StreamGeometry>
+            <StreamGeometry x:Key="IconFolder">M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z</StreamGeometry>
+            <StreamGeometry x:Key="IconClock">M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4v6l4 2</StreamGeometry>
+            <StreamGeometry x:Key="IconPanelRight">M3 4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4zm12 0v16</StreamGeometry>
+            <StreamGeometry x:Key="IconImage">M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm4.5 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM20 15l-5-5-9 9</StreamGeometry>
+            <StreamGeometry x:Key="IconSend">M12 19V5M5 12l7-7 7 7</StreamGeometry>
+            <StreamGeometry x:Key="IconFile">M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6</StreamGeometry>
 
             <ControlTheme x:Key="ExpanderToggle" TargetType="ToggleButton">
                 <Setter Property="Background" Value="Transparent" />
@@ -237,42 +405,50 @@
                     </ControlTemplate>
                 </Setter>
             </ControlTheme>
-            <!-- ==== FluentTheme palette overrides: align framework controls with the Pi Harbor dark palette. ==== -->
-            <SolidColorBrush x:Key="ComboBoxBackground" Color="#232222" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="#232222" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#2B2A2A" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#343232" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#232222" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushUnfocused" Color="#383636" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused" Color="#7D73EA" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#383636" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#4A4763" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#7D73EA" />
-            <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="#383636" />
-            <SolidColorBrush x:Key="ComboBoxForeground" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ComboBoxForegroundDisabled" Color="#777272" />
-            <SolidColorBrush x:Key="ComboBoxForegroundFocused" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ComboBoxForegroundFocusedPressed" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#777272" />
-            <SolidColorBrush x:Key="ComboBoxPlaceHolderForegroundFocusedPressed" Color="#777272" />
-            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#232222" />
-            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#383636" />
-            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#A8A3A3" />
-            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocused" Color="#A8A3A3" />
-            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocusedPressed" Color="#A8A3A3" />
-            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundDisabled" Color="#777272" />
-            <sys:Double x:Key="ComboBoxMinHeight">34</sys:Double>
+
+            <!-- FluentTheme palette overrides aligned with Obsidian Command -->
+            <SolidColorBrush x:Key="ComboBoxBackground" Color="#1C212D" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundUnfocused" Color="#1C212D" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#212736" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#283044" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#161A23" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushUnfocused" Color="#252A36" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused" Color="#6E7BFF" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#252A36" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#32394A" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#6E7BFF" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="#252A36" />
+            <SolidColorBrush x:Key="ComboBoxForeground" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ComboBoxForegroundDisabled" Color="#667085" />
+            <SolidColorBrush x:Key="ComboBoxForegroundFocused" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ComboBoxForegroundFocusedPressed" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#667085" />
+            <SolidColorBrush x:Key="ComboBoxPlaceHolderForegroundFocusedPressed" Color="#667085" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#161A23" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#32394A" />
+            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForeground" Color="#98A2B3" />
+            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocused" Color="#98A2B3" />
+            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundFocusedPressed" Color="#98A2B3" />
+            <SolidColorBrush x:Key="ComboBoxDropDownGlyphForegroundDisabled" Color="#667085" />
+            <sys:Double x:Key="ComboBoxMinHeight">30</sys:Double>
             <SolidColorBrush x:Key="ComboBoxItemBackground" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#2B2A2A" />
-            <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#343232" />
-            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#454064" />
-            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#4A4470" />
-            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#37334F" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#212736" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#283044" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#242B49" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#31396B" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#1B2032" />
             <SolidColorBrush x:Key="ComboBoxItemBackgroundDisabled" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ComboBoxItemForegroundDisabled" Color="#777272" />
+            <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ComboBoxItemForegroundDisabled" Color="#667085" />
             <SolidColorBrush x:Key="ComboBoxItemBorderBrush" Color="#00FFFFFF" />
+
+            <SolidColorBrush x:Key="ExpanderHeaderBackground" Color="#161A23" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPointerOver" Color="#1C212D" />
+            <SolidColorBrush x:Key="ExpanderHeaderBackgroundPressed" Color="#212736" />
+            <SolidColorBrush x:Key="ExpanderHeaderBorderBrush" Color="#252A36" />
+            <SolidColorBrush x:Key="ExpanderContentBackground" Color="#11141B" />
+            <SolidColorBrush x:Key="ExpanderContentBorderBrush" Color="#252A36" />
 
             <SolidColorBrush x:Key="ScrollBarBackground" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarBackgroundPointerOver" Color="#00FFFFFF" />
@@ -281,36 +457,38 @@
             <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarTrackStrokePointerOver" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarTrackBorderBrush" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#575454" />
-            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#716D6D" />
-            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#716D6D" />
-            <SolidColorBrush x:Key="ScrollBarThumbFillDisabled" Color="#383636" />
+            <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#384054" />
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#525D78" />
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#6E7BFF" />
+            <SolidColorBrush x:Key="ScrollBarThumbFillDisabled" Color="#252A36" />
             <SolidColorBrush x:Key="ScrollBarButtonBackground" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ScrollBarButtonBackgroundPointerOver" Color="#2B2A2A" />
-            <SolidColorBrush x:Key="ScrollBarButtonBackgroundPressed" Color="#343232" />
+            <SolidColorBrush x:Key="ScrollBarButtonBackgroundPointerOver" Color="#212736" />
+            <SolidColorBrush x:Key="ScrollBarButtonBackgroundPressed" Color="#283044" />
             <SolidColorBrush x:Key="ScrollBarButtonBackgroundDisabled" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarButtonBorderBrush" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarButtonBorderBrushPointerOver" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarButtonBorderBrushPressed" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="ScrollBarButtonBorderBrushDisabled" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#777272" />
-            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPointerOver" Color="#A8A3A3" />
-            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPressed" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundDisabled" Color="#383636" />
-            <SolidColorBrush x:Key="ScrollBarForeground" Color="#F1EEEE" />
-            <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#575454" />
-            <sys:Double x:Key="ScrollBarSize">10</sys:Double>
+            <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#667085" />
+            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPointerOver" Color="#98A2B3" />
+            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundPressed" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ScrollBarButtonArrowForegroundDisabled" Color="#252A36" />
+            <SolidColorBrush x:Key="ScrollBarForeground" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#384054" />
+            <sys:Double x:Key="ScrollBarSize">9</sys:Double>
             <Thickness x:Key="ComboBoxBorderThemeThickness">1</Thickness>
 
-            <SolidColorBrush x:Key="ToolTipBackground" Color="#303030" />
-            <SolidColorBrush x:Key="ToolTipForeground" Color="#F1EEEE" />
-            <!-- ==== end overrides ==== -->
+            <SolidColorBrush x:Key="ToolTipBackground" Color="#1C212D" />
+            <SolidColorBrush x:Key="ToolTipForeground" Color="#EDF0F7" />
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#161A23" />
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#32394A" />
 
             <p:StringNotEmptyToBoolConverter x:Key="StringNotEmptyToBool" />
             <p:BytesToBitmapConverter x:Key="BytesToBitmap" />
             <p:InverseBoolConverter x:Key="InverseBool" />
             <p:MessageTemplateSelector x:Key="MessageTemplateSelector" />
             <p:SidebarTemplateSelector x:Key="SidebarTemplateSelector" />
+            <p:RatioToWidthConverter x:Key="RatioToWidth" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

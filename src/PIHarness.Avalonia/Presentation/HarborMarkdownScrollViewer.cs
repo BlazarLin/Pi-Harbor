@@ -44,20 +44,28 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         AvaloniaProperty.Register<HarborMarkdownScrollViewer, int>(nameof(StreamThrottleMilliseconds), 80);
 
     private const int MaxPreviewImages = 8;
+    private const int MaxOutputFiles = 8;
     private const long MaxPreviewBytes = 10 * 1024 * 1024;
     private const string CodeBlockHostClass = "harbor-code-copy-host";
     private const string CodeCopyButtonClass = "harbor-code-copy";
     private const string MarkdownHostClass = "harbor-md-host";
     private const string ImageStripClass = "harbor-image-strip";
+    private const string FileStripClass = "harbor-file-strip";
 
-    private static readonly IBrush CopyButtonBackground = new SolidColorBrush(Color.Parse("#2B2A2A"));
-    private static readonly IBrush CopyButtonBorder = new SolidColorBrush(Color.Parse("#454343"));
-    private static readonly IBrush MutedChipTextBrush = new SolidColorBrush(Color.Parse("#A8A3A3"));
+    private static readonly IBrush CopyButtonBackground = new SolidColorBrush(Color.Parse("#1C212D"));
+    private static readonly IBrush CopyButtonBorder = new SolidColorBrush(Color.Parse("#32394A"));
+    private static readonly IBrush MutedChipTextBrush = new SolidColorBrush(Color.Parse("#98A2B3"));
+    private static readonly IBrush FileCardBackground = new SolidColorBrush(Color.Parse("#161A23"));
+    private static readonly IBrush FileCardBorder = new SolidColorBrush(Color.Parse("#252A36"));
+    private static readonly IBrush FileBadgeBackground = new SolidColorBrush(Color.Parse("#242B49"));
+    private static readonly IBrush FileBadgeForeground = new SolidColorBrush(Color.Parse("#8590FF"));
+    private static readonly IBrush FileTitleForeground = new SolidColorBrush(Color.Parse("#EDF0F7"));
 
     private readonly MarkdownStreamThrottle _throttle = new();
     private readonly DispatcherTimer _throttleTimer;
     private IReadOnlyList<string> _currentLocalImages = [];
     private IReadOnlyList<string> _currentRemoteImages = [];
+    private IReadOnlyList<DetectedOutputFile> _currentOutputFiles = [];
     private bool _postRenderScheduled;
 
     public HarborMarkdownScrollViewer()
@@ -932,10 +940,14 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
     private void ApplyRenderedMarkdown(string rendered)
     {
         var sanitized = SanitizeMarkdownAndExtractImages(rendered, BaseDirectory);
+        var detectedFiles = OutputFileDetector.DetectFiles(rendered, BaseDirectory, includeImages: false, maxCount: MaxOutputFiles);
         var imagesChanged = !_currentLocalImages.SequenceEqual(sanitized.LocalImagePaths, StringComparer.Ordinal) ||
                             !_currentRemoteImages.SequenceEqual(sanitized.RemoteImageUrls, StringComparer.Ordinal);
+        var filesChanged = !_currentOutputFiles.Select(f => f.FullPath)
+            .SequenceEqual(detectedFiles.Select(f => f.FullPath), StringComparer.Ordinal);
         _currentLocalImages = sanitized.LocalImagePaths;
         _currentRemoteImages = sanitized.RemoteImageUrls;
+        _currentOutputFiles = detectedFiles;
 
         var markdownChanged = !string.Equals(Markdown, sanitized.SanitizedMarkdown, StringComparison.Ordinal);
         if (markdownChanged)
@@ -943,7 +955,7 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
             Markdown = sanitized.SanitizedMarkdown;
         }
 
-        if (markdownChanged || imagesChanged)
+        if (markdownChanged || imagesChanged || filesChanged)
         {
             SchedulePostRenderEnhancements();
         }
@@ -969,7 +981,7 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
             }
         }
 
-        if (_currentLocalImages.Count > 0 &&
+        if ((_currentLocalImages.Count > 0 || _currentOutputFiles.Count > 0) &&
             this.GetVisualChildren().OfType<ScrollViewer>().FirstOrDefault() is { Content: Control content } &&
             !content.Classes.Contains(MarkdownHostClass))
         {
@@ -997,7 +1009,7 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
     private void ApplyPostRenderEnhancements()
     {
         InjectCodeBlockCopyButtons();
-        EnsureLocalImagePreviewStrip();
+        EnsureAttachmentStrips();
     }
 
     private void InjectCodeBlockCopyButtons()
@@ -1074,7 +1086,11 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         }
     }
 
-    private void EnsureLocalImagePreviewStrip()
+    private sealed record AttachmentStripState(
+        IReadOnlyList<string> LocalImages,
+        IReadOnlyList<string> OutputFiles);
+
+    private void EnsureAttachmentStrips()
     {
         var viewer = this.GetVisualChildren().OfType<ScrollViewer>().FirstOrDefault();
         if (viewer?.Content is not Control content)
@@ -1082,15 +1098,15 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
             return;
         }
 
-        if (_currentLocalImages.Count == 0)
+        var hasAttachments = _currentLocalImages.Count > 0 || _currentOutputFiles.Count > 0;
+        var outputPaths = _currentOutputFiles.Select(f => f.FullPath).ToArray();
+        if (!hasAttachments)
         {
             if (content is StackPanel existingHost && existingHost.Classes.Contains(MarkdownHostClass))
             {
-                var oldStrip = existingHost.Children.FirstOrDefault(c => c.Classes.Contains(ImageStripClass));
-                if (oldStrip is not null)
-                {
-                    existingHost.Children.Remove(oldStrip);
-                }
+                RemoveStrip(existingHost, ImageStripClass);
+                RemoveStrip(existingHost, FileStripClass);
+                existingHost.Tag = null;
             }
 
             return;
@@ -1098,29 +1114,156 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
 
         if (content is StackPanel host && host.Classes.Contains(MarkdownHostClass))
         {
-            if (host.Tag is IReadOnlyList<string> renderedPaths &&
-                renderedPaths.SequenceEqual(_currentLocalImages, StringComparer.Ordinal))
+            if (host.Tag is AttachmentStripState state &&
+                state.LocalImages.SequenceEqual(_currentLocalImages, StringComparer.Ordinal) &&
+                state.OutputFiles.SequenceEqual(outputPaths, StringComparer.Ordinal))
             {
                 return;
             }
 
-            var oldStrip = host.Children.FirstOrDefault(c => c.Classes.Contains(ImageStripClass));
-            if (oldStrip is not null)
+            RemoveStrip(host, ImageStripClass);
+            RemoveStrip(host, FileStripClass);
+            host.Tag = new AttachmentStripState(_currentLocalImages, outputPaths);
+            if (_currentLocalImages.Count > 0)
             {
-                host.Children.Remove(oldStrip);
+                host.Children.Add(BuildLocalImageStrip(_currentLocalImages));
             }
 
-            host.Tag = _currentLocalImages;
-            host.Children.Add(BuildLocalImageStrip(_currentLocalImages));
+            if (_currentOutputFiles.Count > 0)
+            {
+                host.Children.Add(BuildOutputFileStrip(_currentOutputFiles));
+            }
+
             return;
         }
 
         viewer.Content = null;
-        var wrapper = new StackPanel { Tag = _currentLocalImages };
+        var wrapper = new StackPanel { Tag = new AttachmentStripState(_currentLocalImages, outputPaths) };
         wrapper.Classes.Add(MarkdownHostClass);
         wrapper.Children.Add(content);
-        wrapper.Children.Add(BuildLocalImageStrip(_currentLocalImages));
+        if (_currentLocalImages.Count > 0)
+        {
+            wrapper.Children.Add(BuildLocalImageStrip(_currentLocalImages));
+        }
+
+        if (_currentOutputFiles.Count > 0)
+        {
+            wrapper.Children.Add(BuildOutputFileStrip(_currentOutputFiles));
+        }
+
         viewer.Content = wrapper;
+    }
+
+    private static void RemoveStrip(StackPanel host, string cssClass)
+    {
+        var existing = host.Children.FirstOrDefault(c => c.Classes.Contains(cssClass));
+        if (existing is not null)
+        {
+            host.Children.Remove(existing);
+        }
+    }
+
+    private Control BuildOutputFileStrip(IReadOnlyList<DetectedOutputFile> files)
+    {
+        var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 2) };
+        wrap.Classes.Add(FileStripClass);
+
+        foreach (var file in files)
+        {
+            wrap.Children.Add(BuildOutputFileCard(file));
+        }
+
+        return wrap;
+    }
+
+    private Control BuildOutputFileCard(DetectedOutputFile file)
+    {
+        var badge = new Border
+        {
+            Background = FileBadgeBackground,
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(6, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = file.BadgeText,
+                FontSize = 10,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = FileBadgeForeground,
+            },
+        };
+
+        var infoStack = new StackPanel
+        {
+            Spacing = 1,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = file.DisplayName,
+                    FontSize = 12,
+                    FontWeight = FontWeight.SemiBold,
+                    Foreground = FileTitleForeground,
+                    MaxWidth = 220,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+                new TextBlock
+                {
+                    Text = $"{file.RelativePath} · {file.SizeText}",
+                    FontSize = 10.5,
+                    Foreground = MutedChipTextBrush,
+                    MaxWidth = 220,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                },
+            },
+        };
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { badge, infoStack },
+        };
+
+        var button = new Button
+        {
+            Content = row,
+            Padding = new Thickness(9, 6),
+            Margin = new Thickness(0, 0, 8, 6),
+            Background = FileCardBackground,
+            BorderBrush = FileCardBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        button.Classes.Add("output-file-card");
+        ToolTip.SetTip(button, $"左键默认打开 · 右键选择打开方式\n{file.FullPath}");
+
+        button.Click += (_, _) => FileContextMenuFactory.OpenWithDefault(file.FullPath, ReportFileError);
+        button.ContextMenu = FileContextMenuFactory.CreateFileContextMenu(
+            file,
+            button,
+            onQuoteFile: QuoteFileInMainWindow,
+            onReportError: ReportFileError);
+
+        return button;
+    }
+
+    private void QuoteFileInMainWindow(string fullPath)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
+        {
+            mainWindow.InsertDetectedFileReference(fullPath);
+        }
+    }
+
+    private void ReportFileError(string message)
+    {
+        if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
+        {
+            mainWindow.ReportShellError(message);
+        }
     }
 
     private Control BuildLocalImageStrip(IReadOnlyList<string> paths)
@@ -1191,7 +1334,34 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         };
 
         button.Click += async (_, _) => await OpenZoomPreviewAsync(path);
+        var imageFile = new DetectedOutputFile(
+            path,
+            fileName,
+            OutputFileDetector.FormatRelativePath(path, BaseDirectory),
+            Path.GetExtension(path),
+            "图片",
+            TryGetFileSize(path),
+            IsImage: true);
+        button.ContextMenu = FileContextMenuFactory.CreateFileContextMenu(
+            imageFile,
+            button,
+            onQuoteFile: QuoteFileInMainWindow,
+            onReportError: ReportFileError);
+        ToolTip.SetTip(button, $"左键点击放大 · 右键选择打开方式\n{path}");
         return button;
+    }
+
+    private static long TryGetFileSize(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? info.Length : -1;
+        }
+        catch (Exception)
+        {
+            return -1;
+        }
     }
 
     private static Bitmap? TryLoadThumbnail(string path)

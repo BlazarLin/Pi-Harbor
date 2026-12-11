@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _spinnerTimer = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private readonly string[] _spinnerFrames = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
     private int _spinnerFrame;
+    private bool _inspectorUserExpanded = true;
     private bool _shutdownComplete;
     private readonly bool _qaMode;
     private readonly LinuxShell? _shell = OperatingSystem.IsLinux() ? new LinuxShell() : null;
@@ -100,9 +101,13 @@ public partial class MainWindow : Window
             if (_viewModel.IsStreaming)
             {
                 ProcessingSpinner.Text = _spinnerFrames[_spinnerFrame++ % _spinnerFrames.Length];
+                var elapsed = TurnMetrics.FormatDuration(_viewModel.ActiveTurnElapsed);
+                ActiveTurnElapsedText.Text = elapsed;
+                InspectorLiveElapsedText.Text = elapsed;
             }
         };
         _spinnerTimer.Start();
+        SizeChanged += (_, _) => SyncResponsiveInspectorVisibility();
     }
 
     private void OnWindowPreviewKeyDown(object? sender, KeyEventArgs args)
@@ -150,6 +155,11 @@ public partial class MainWindow : Window
         {
             args.Handled = true;
             await OpenSettingsFromShortcutAsync();
+        }
+        else if (args.Key == Key.I && args.KeyModifiers == KeyModifiers.Control)
+        {
+            args.Handled = true;
+            ToggleInspectorPanel();
         }
         else if (args.Key == Key.F2 && args.KeyModifiers == KeyModifiers.None)
         {
@@ -741,6 +751,109 @@ public partial class MainWindow : Window
         }
 
         base.OnClosed(args);
+    }
+
+    internal void InsertDetectedFileReference(string fullPath)
+    {
+        if (!_viewModel.CanEditComposer || string.IsNullOrWhiteSpace(fullPath))
+        {
+            return;
+        }
+
+        var relative = OutputFileDetector.FormatRelativePath(fullPath, _viewModel.CurrentCwd);
+        var formattedRef = relative.Contains(' ', StringComparison.Ordinal) ? $"@\"{relative}\"" : $"@{relative}";
+        var token = _viewModel.Active.AddFileReference(relative, formattedRef);
+        var existing = _viewModel.InputText ?? string.Empty;
+        var prefix = existing.Length > 0 && !char.IsWhiteSpace(existing[^1]) ? " " : string.Empty;
+        _viewModel.InputText = existing + prefix + token;
+        PromptBox.CaretIndex = _viewModel.InputText.Length;
+        PromptBox.Focus();
+    }
+
+    internal void ReportShellError(string message)
+    {
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            _viewModel.ReportRecoverableError(message);
+        }
+    }
+
+    private void OnChatNavClick(object? sender, RoutedEventArgs args)
+    {
+        _viewModel.IsOverviewVisible = false;
+        _viewModel.MarkActiveRead();
+        PromptBox.Focus();
+    }
+
+    private void OnToggleInspectorClick(object? sender, RoutedEventArgs args) => ToggleInspectorPanel();
+
+    internal void ToggleInspectorPanel()
+    {
+        _inspectorUserExpanded = !InspectorPanel.IsVisible;
+        ApplyInspectorVisibility(_inspectorUserExpanded);
+    }
+
+    private void SyncResponsiveInspectorVisibility()
+    {
+        if (Bounds.Width <= 0)
+        {
+            return;
+        }
+
+        var shouldShow = _inspectorUserExpanded && Bounds.Width >= 1080;
+        ApplyInspectorVisibility(shouldShow);
+    }
+
+    private void ApplyInspectorVisibility(bool visible)
+    {
+        InspectorPanel.IsVisible = visible;
+        InspectorToggleButton.Classes.Set("active", visible);
+    }
+
+    private void OnInspectorFileClick(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: DetectedOutputFile file })
+        {
+            FileContextMenuFactory.OpenWithDefault(file.FullPath, ReportShellError);
+        }
+    }
+
+    private void OnInspectorFilePointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Button { Tag: DetectedOutputFile file } button)
+        {
+            return;
+        }
+
+        if (!args.GetCurrentPoint(button).Properties.IsRightButtonPressed)
+        {
+            return;
+        }
+
+        button.ContextMenu = FileContextMenuFactory.CreateFileContextMenu(
+            file,
+            button,
+            onQuoteFile: InsertDetectedFileReference,
+            onReportError: ReportShellError);
+        button.ContextMenu.Open(button);
+        args.Handled = true;
+    }
+
+    private void OnOpenCurrentCwdClick(object? sender, RoutedEventArgs args)
+    {
+        if (string.IsNullOrWhiteSpace(_viewModel.CurrentCwd) || !Directory.Exists(_viewModel.CurrentCwd))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(FolderLauncher.CreateStartInfo(_viewModel.CurrentCwd));
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            ReportShellError($"无法打开工作目录：{error.Message}");
+        }
     }
 
     private async Task ShutdownQuietlyAsync()

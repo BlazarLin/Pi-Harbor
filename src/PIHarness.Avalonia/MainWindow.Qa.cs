@@ -355,7 +355,8 @@ public partial class MainWindow
                             type = "text",
                             text = $"第 {turn} 轮结论：已确认消息流高度、边框对比度与最小窗口响应正常。\n\n" +
                                    $"- 校验轮次：`#{turn}`\n" +
-                                   $"- 目标标记：{(string.IsNullOrEmpty(marker) ? "常规段落" : "FIND_TARGET_TOKEN")}",
+                                   $"- 目标标记：{(string.IsNullOrEmpty(marker) ? "常规段落" : "FIND_TARGET_TOKEN")}" +
+                                   (turn == 10 ? "\n- 产出文件：`src/CameraController.cs` 与 [设计规范](<notes/design spec.md>)" : string.Empty),
                         },
                     },
                     usage = new { input = 300, output = 180, cacheRead = 0, cacheWrite = 0, reasoning = 0, totalTokens = 480 },
@@ -861,6 +862,52 @@ public partial class MainWindow
             "Check 6 (SettingsWindow & Clean Isolated Exit)",
             check6Ok,
             $"InitialMatch={initialControlsMatched}, Saved={dialogSaved}, IdleMinutes={_viewModel.IdleRecycleMinutes}, IsolatedFile={File.Exists(isolatedManagementFile)}, IsolatedPersisted={isolatedPersisted}, RealUntouched={realUntouched}, TrayBlockedInQa={trayDisabledInQa}");
+
+        // ---- Check 7: Obsidian Redesign, Right Collapsible Inspector & Output File Open-With Cards ----
+        Width = 1280;
+        Height = 800;
+        _inspectorUserExpanded = true;
+        ApplyInspectorVisibility(true);
+        await SettleUiAsync(150);
+
+        var inspectorVisibleWide = InspectorPanel.IsVisible;
+        var hasLastTurnDuration = !string.IsNullOrWhiteSpace(InspectorLastDurationText.Text) &&
+                                  !string.Equals(InspectorLastDurationText.Text, "尚无完成轮次", StringComparison.Ordinal);
+        var hasInspectorTokens = !string.IsNullOrWhiteSpace(InspectorTotalTokensText.Text) &&
+                                 !string.Equals(InspectorTotalTokensText.Text, "0", StringComparison.Ordinal);
+        var hasDetectedFiles = _viewModel.HasDetectedOutputFiles;
+
+        var renderedFileCard = MessageList
+            .GetVisualDescendants()
+            .OfType<Button>()
+            .FirstOrDefault(btn => btn.Classes.Contains("output-file-card"));
+        var fileCardHasOpenWithMenu = renderedFileCard?.ContextMenu?.Items
+            .OfType<MenuItem>()
+            .Any(item => string.Equals(item.Header?.ToString(), "打开方式", StringComparison.Ordinal)) == true;
+
+        await CaptureWindowAsync(Path.Combine(fullQaDir, "06-obsidian-inspector-and-files.png"));
+
+        ToggleInspectorPanel();
+        await SettleUiAsync(60);
+        var collapsedViaToggle = !InspectorPanel.IsVisible;
+
+        ToggleInspectorPanel();
+        await SettleUiAsync(60);
+        var expandedViaToggle = InspectorPanel.IsVisible;
+
+        var check7Ok =
+            inspectorVisibleWide &&
+            hasLastTurnDuration &&
+            hasInspectorTokens &&
+            hasDetectedFiles &&
+            renderedFileCard is not null &&
+            fileCardHasOpenWithMenu &&
+            collapsedViaToggle &&
+            expandedViaToggle;
+        Record(
+            "Check 7 (Obsidian Inspector, Output File Cards & Open-With Menu)",
+            check7Ok,
+            $"InspectorVisible={inspectorVisibleWide}, LastDuration='{InspectorLastDurationText.Text}', TotalTokens='{InspectorTotalTokensText.Text}', DetectedFiles={_viewModel.DetectedOutputFiles.Count}, RenderedFileCard={renderedFileCard is not null}, OpenWithMenu={fileCardHasOpenWithMenu}, ToggleCollapse={collapsedViaToggle}, ToggleExpand={expandedViaToggle}");
 
         var allPassed = checks.All(c => c.Passed);
         var report = new StringBuilder();

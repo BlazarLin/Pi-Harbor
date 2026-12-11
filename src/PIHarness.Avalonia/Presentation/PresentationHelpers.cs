@@ -178,3 +178,28 @@ public sealed class ToolTitleBodyConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>Converts a normalized [0, 1] ratio into a proportional pixel width for stacked telemetry bars.</summary>
+public sealed class RatioToWidthConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not double ratio || !double.IsFinite(ratio) || ratio <= 0)
+        {
+            return 0d;
+        }
+
+        var maxWidth = 220d;
+        if (parameter is string paramText &&
+            double.TryParse(paramText, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
+            parsed > 0)
+        {
+            maxWidth = parsed;
+        }
+
+        return Math.Clamp(ratio, 0d, 1d) * maxWidth;
+    }
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}

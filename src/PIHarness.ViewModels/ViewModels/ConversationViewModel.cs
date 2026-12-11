@@ -107,7 +107,13 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     public string Cwd
     {
         get => _cwd;
-        private set => SetProperty(ref _cwd, value);
+        private set
+        {
+            if (SetProperty(ref _cwd, value))
+            {
+                OnPropertyChanged(nameof(CurrentProjectName));
+            }
+        }
     }
 
     public string ModelText
@@ -194,7 +200,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         {
             if (SetProperty(ref _totalUsage, value))
             {
-                OnPropertyChanged(nameof(TotalTokensText));
+                NotifyUsageBreakdownChanged();
             }
         }
     }
@@ -291,6 +297,11 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             Models.Clear();
             SelectedModel = null;
             IsLoadingHistory = false;
+            TotalUsage = default;
+            LastTurnDuration = null;
+            LastTurnUsage = default;
+            DetectedOutputFiles.Clear();
+            OnPropertyChanged(nameof(HasDetectedOutputFiles));
             ResetActiveTurn();
         }).ConfigureAwait(false);
         await StartRpcAsync(new PiStartOptions(Path.GetFullPath(cwd))).ConfigureAwait(false);
@@ -319,6 +330,11 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             Models.Clear();
             SelectedModel = null;
             IsLoadingHistory = true;
+            TotalUsage = default;
+            LastTurnDuration = null;
+            LastTurnUsage = default;
+            DetectedOutputFiles.Clear();
+            OnPropertyChanged(nameof(HasDetectedOutputFiles));
             ResetActiveTurn();
         }).ConfigureAwait(false);
         var historyTask = SessionHistoryReader.ReadAsync(session.SessionPath, CancellationToken.None);
@@ -868,10 +884,15 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 snapshot.Items.Sum(item => item.Metrics?.CacheWrite ?? 0),
                 snapshot.Items.Sum(item => item.Metrics?.Reasoning ?? 0),
                 snapshot.Items.Sum(item => item.Metrics?.TotalTokens ?? 0));
+            var lastMetrics = snapshot.Items.LastOrDefault(item => item.Metrics is not null)?.Metrics;
             await RunOnUiAsync(() =>
             {
                 Messages.ReplaceAll(items);
                 TotalUsage = total;
+                LastTurnDuration = lastMetrics?.Duration;
+                LastTurnUsage = lastMetrics?.Usage ?? default;
+                RecountTools();
+                RefreshDetectedOutputFiles();
             }).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or DecoderFallbackException)
@@ -967,6 +988,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         switch (rpcEvent.Type)
         {
             case "agent_start":
+                UpdateThinkingPhase("模型正在思考…");
                 State = ChatSessionState.Streaming;
                 break;
             case "agent_settled":
@@ -1017,19 +1039,24 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         switch (eventType)
         {
             case "text_start":
+                UpdateThinkingPhase("正在生成回复…");
                 GetOrCreateStreamItem(contentIndex, ChatItemKind.Assistant);
                 break;
             case "text_delta":
+                UpdateThinkingPhase("正在生成回复…");
                 GetOrCreateStreamItem(contentIndex, ChatItemKind.Assistant).Append(ReadString(deltaEvent, "delta"));
                 break;
             case "thinking_start":
+                UpdateThinkingPhase("模型深度思考中…");
                 GetOrCreateStreamItem(contentIndex, ChatItemKind.Thinking);
                 break;
             case "thinking_delta":
+                UpdateThinkingPhase("模型深度思考中…");
                 GetOrCreateStreamItem(contentIndex, ChatItemKind.Thinking).Append(ReadString(deltaEvent, "delta"));
                 break;
             case "toolcall_start":
             {
+                UpdateThinkingPhase("正在准备工具调用…");
                 var toolName = ReadString(deltaEvent, "toolName");
                 var toolId = ReadString(deltaEvent, "id");
                 var item = GetOrCreateStreamItem(contentIndex, ChatItemKind.Tool);
@@ -1169,6 +1196,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
         if (eventType == "tool_execution_start")
         {
+            UpdateThinkingPhase($"正在执行工具 {name}…");
             if (payload.TryGetProperty("args", out var args))
             {
                 item.Text = args.ToString();
@@ -1201,6 +1229,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             item.IsStreaming = false;
             item.IsRunning = false;
             item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Completed, item.IsError);
+            RecountTools();
         }
     }
 
@@ -1245,9 +1274,13 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         ClearRunningTools();
         var metrics = new TurnMetrics(_activeTurnUsage, _turnTimer.Elapsed);
         Messages.Add(new ChatItemViewModel(ChatItemKind.Metrics, metrics.ToDisplayText()));
+        LastTurnDuration = _turnTimer.Elapsed;
+        LastTurnUsage = _activeTurnUsage;
         TotalUsage += _activeTurnUsage;
         _hasActiveTurn = false;
         _activityGroup?.CompleteActivity();
+        RecountTools();
+        RefreshDetectedOutputFiles();
         // With queued steering messages the next turn starts immediately; only notify when truly done.
         if (_pendingQueue.Count == 0)
         {
