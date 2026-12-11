@@ -13,6 +13,7 @@
         Loaded="OnLoaded" KeyDown="OnWindowKeyDown">
     <Window.Resources>
         <p:HexColorBrushConverter x:Key="HexToBrush" />
+        <p:ToolTitleBodyConverter x:Key="ToolTitleBody" />
         <ContextMenu x:Key="MessageContextMenu">
             <MenuItem Header="复制全文" Tag="{Binding}" Click="OnCopyMessageClick" />
             <MenuItem Header="引用到输入框" Tag="{Binding}" Click="OnQuoteMessageClick" />
@@ -149,18 +150,16 @@
             <Expander Margin="18,4,70,4" Foreground="{DynamicResource SecondaryTextBrush}"
                       IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                 <Expander.Header>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Classes="tool-status-badge"
+                    <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                        <TextBlock Grid.Column="0" Classes="tool-status-badge"
                                    Classes.tool-error="{Binding IsError}"
                                    Classes.tool-running="{Binding IsRunning}"
                                    Classes.tool-done="{Binding IsCompleted}"
                                    Margin="0,0,6,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding SummaryArg}" Foreground="{DynamicResource MutedTextBrush}"
-                                   FontSize="12" Margin="8,0,0,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
-                                   ToolTip.Tip="{Binding SummaryArg}" VerticalAlignment="Center"
-                                   IsVisible="{Binding SummaryArg, Converter={StaticResource StringNotEmptyToBool}}" />
-                    </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding Title, Converter={StaticResource ToolTitleBody}}"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
                 </Expander.Header>
                 <Border Classes="tool-card" CornerRadius="6"
                         Margin="0,6,0,0" Padding="10,7" ContextMenu="{StaticResource MessageContextMenu}"
@@ -493,7 +492,7 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
+            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" MinWidth="140" />
@@ -506,14 +505,14 @@
                                    FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
                                    ToolTip.Tip="{Binding CurrentCwd}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                        <Button Classes="flat" Content="重载" Command="{Binding ReloadCommand}" Padding="7,5" Margin="0,0,3,0" />
-                        <Button Classes="flat" Content="导出" Click="OnExportConversationClick" Padding="7,5" Margin="0,0,3,0" />
-                        <Button Classes="flat" Content="查找" Click="OnFindBarOpenClick" Padding="7,5" Margin="0,0,6,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button Classes="flat" Content="重载" Command="{Binding ReloadCommand}" Padding="6,5" Margin="0,0,2,0" />
+                        <Button Classes="flat" Content="导出" Click="OnExportConversationClick" Padding="6,5" Margin="0,0,2,0" />
+                        <Button Classes="flat" Content="查找" Click="OnFindBarOpenClick" Padding="6,5" Margin="0,0,5,0" />
                         <TextBlock Text="{Binding TotalTokensText}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"
+                                   VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"
                                    ToolTip.Tip="{Binding TotalTokensText}" />
-                        <ComboBox x:Name="ModelSelector" MinWidth="160" MaxWidth="260" Width="210" MaxDropDownHeight="420"
+                        <ComboBox x:Name="ModelSelector" MinWidth="150" MaxWidth="250" Width="185" MaxDropDownHeight="420"
                                   PlaceholderText="选择会话后可切换模型"
                                   ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=OneWay}"
                                   IsEnabled="{Binding CanChangeModel}" SelectionChanged="OnModelSelectionChanged">
@@ -523,7 +522,7 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <TextBlock Text="{Binding MessageCountText}" Margin="8,0,0,0"
+                        <TextBlock Text="{Binding MessageCountText}" Margin="6,0,2,0"
                                    Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" FontSize="12" />
                     </StackPanel>
                 </Grid>
@@ -532,32 +531,34 @@
             <!-- Conversation tab strip -->
             <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,5"
                     IsVisible="{Binding HasOpenConversations}">
-                <ItemsControl x:Name="ConversationTabs" ItemsSource="{Binding OpenConversations}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border x:Name="TabBorder" Classes="tab-chip" Padding="9,4" Margin="0,0,5,0"
-                                    Cursor="Hand" PointerReleased="OnConversationTabClick"
-                                    Classes.active="{Binding IsActive}">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="● " Foreground="{DynamicResource UnreadBrush}" FontSize="11"
-                                               VerticalAlignment="Center" IsVisible="{Binding HasUnread}" />
-                                    <TextBlock Text="◌ " Foreground="{DynamicResource AccentBrush}" FontSize="11"
-                                               VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
-                                    <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding PendingCountText}" Foreground="{DynamicResource AccentBrush}"
-                                               FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
-                                               IsVisible="{Binding PendingCountText, Converter={StaticResource StringNotEmptyToBool}}" />
-                                    <Button Content="×" Classes="flat" Padding="5,0" Margin="7,0,0,0" FontSize="12"
-                                            Tag="{Binding}" Click="OnCloseConversationClick" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="ConversationTabs" ItemsSource="{Binding OpenConversations}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="TabBorder" Classes="tab-chip" Padding="9,4" Margin="0,0,5,0"
+                                        Cursor="Hand" PointerReleased="OnConversationTabClick"
+                                        Classes.active="{Binding IsActive}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="● " Foreground="{DynamicResource UnreadBrush}" FontSize="11"
+                                                   VerticalAlignment="Center" IsVisible="{Binding HasUnread}" />
+                                        <TextBlock Text="◌ " Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                                                   VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
+                                        <TextBlock Text="{Binding Title}" MaxWidth="180" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding PendingCountText}" Foreground="{DynamicResource AccentBrush}"
+                                                   FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
+                                                   IsVisible="{Binding PendingCountText, Converter={StaticResource StringNotEmptyToBool}}" />
+                                        <Button Content="×" Classes="flat" Padding="5,0" Margin="7,0,0,0" FontSize="12"
+                                                Tag="{Binding}" Click="OnCloseConversationClick" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </Border>
 
             <!-- Find bar -->

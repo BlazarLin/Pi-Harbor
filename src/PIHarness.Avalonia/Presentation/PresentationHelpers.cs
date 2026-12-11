@@ -153,3 +153,28 @@ public sealed class InverseBoolConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>Strips the leading status glyph emitted by ToolSummaryFormatter so the status badge owns the icon.</summary>
+public sealed class ToolTitleBodyConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string title || string.IsNullOrEmpty(title))
+        {
+            return string.Empty;
+        }
+
+        foreach (var prefix in new[] { "✓ ", "✕ ", "⚙ " })
+        {
+            if (title.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return title[prefix.Length..];
+            }
+        }
+
+        return title;
+    }
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}

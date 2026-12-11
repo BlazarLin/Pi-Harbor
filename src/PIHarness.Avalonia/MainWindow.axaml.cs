@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly string[] _spinnerFrames = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
     private int _spinnerFrame;
     private bool _shutdownComplete;
+    private readonly bool _qaMode;
     private readonly LinuxShell? _shell = OperatingSystem.IsLinux() ? new LinuxShell() : null;
     private X11Attention? _attention;
     private X11Hotkey? _hotkey;
@@ -53,10 +54,25 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        var qaVerifyDir = ReadCommandLineOption("--qa-verify-dir");
         var sessionRoot = ReadCommandLineOption("--session-root");
-        _viewModel = sessionRoot is null
+        var namesDir = ReadCommandLineOption("--names-dir");
+        _qaMode = IsQaMode || !string.IsNullOrWhiteSpace(qaVerifyDir);
+
+        if (!string.IsNullOrWhiteSpace(qaVerifyDir))
+        {
+            var fullQaDir = Path.GetFullPath(qaVerifyDir);
+            sessionRoot ??= Path.Combine(fullQaDir, "sessions");
+            namesDir ??= Path.Combine(fullQaDir, "names", "session-names");
+            PrepareQaSeedData(fullQaDir, sessionRoot, namesDir);
+        }
+
+        _viewModel = sessionRoot is null && namesDir is null && string.IsNullOrWhiteSpace(qaVerifyDir)
             ? new MainViewModel()
-            : new MainViewModel(sessionRoot);
+            : new MainViewModel(
+                sessionRoot,
+                rpcClientFactory: !string.IsNullOrWhiteSpace(qaVerifyDir) ? CreateQaRpcClient : null,
+                namesDirectory: namesDir);
         InitializeComponent();
         DataContext = _viewModel;
         UpdateWindowTitle();
@@ -348,7 +364,7 @@ public partial class MainWindow : Window
     /// <summary>全局热键 Ctrl+Alt+P：窗口在前台则隐藏，否则显示并激活。</summary>
     private void ApplyGlobalHotkey()
     {
-        if (!OperatingSystem.IsLinux())
+        if (_qaMode || !OperatingSystem.IsLinux())
         {
             return;
         }
@@ -384,12 +400,12 @@ public partial class MainWindow : Window
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         await _viewModel.InitializeAsync();
-        if (!IsQaMode)
+        if (!_qaMode)
         {
             RestoreWindowLayout();
             await InitializeTrayAsync();
         }
-        if (OperatingSystem.IsLinux())
+        if (!_qaMode && OperatingSystem.IsLinux())
         {
             _attention = X11Attention.TryOpen();
             ApplyGlobalHotkey();
@@ -424,6 +440,38 @@ public partial class MainWindow : Window
             await _viewModel.ShutdownAsync();
             _shutdownComplete = true;
             Close();
+            return;
+        }
+
+        var qaVerifyDir = ReadCommandLineOption("--qa-verify-dir");
+        if (!string.IsNullOrWhiteSpace(qaVerifyDir))
+        {
+            try
+            {
+                var passed = await RunQaVerificationAsync(qaVerifyDir);
+                Environment.ExitCode = passed ? 0 : 1;
+            }
+            catch (Exception error)
+            {
+                Environment.ExitCode = 1;
+                try
+                {
+                    await File.WriteAllTextAsync(
+                        Path.Combine(Path.GetFullPath(qaVerifyDir), "qa-report.txt"),
+                        $"FAIL | QA runner unhandled exception: {error}{Environment.NewLine}",
+                        new System.Text.UTF8Encoding(false));
+                }
+                catch (IOException)
+                {
+                }
+            }
+            finally
+            {
+                await _viewModel.ShutdownAsync();
+                _shutdownComplete = true;
+                Close();
+            }
+
             return;
         }
 
@@ -613,7 +661,7 @@ public partial class MainWindow : Window
         }
 
         if (!_forceExit &&
-            WindowBoundsHelper.ShouldHideToTray(_viewModel.CloseToTrayEnabled, _isTrayAvailable, IsQaMode) &&
+            WindowBoundsHelper.ShouldHideToTray(_viewModel.CloseToTrayEnabled, _isTrayAvailable, _qaMode) &&
             !_shutdownStarted)
         {
             args.Cancel = true;
@@ -631,7 +679,7 @@ public partial class MainWindow : Window
         _activityTimer.Stop();
         _spinnerTimer.Stop();
 
-        if (!IsQaMode)
+        if (!_qaMode)
         {
             var layout = CaptureWindowLayout();
             try
