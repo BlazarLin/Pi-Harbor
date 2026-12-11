@@ -71,10 +71,11 @@
     <!-- Tables: transparent cells with hairline borders, header band slightly darker (WPF look). -->
     <Style Selector=".Markdown_Avalonia_MarkdownViewer Border.Table">
         <Style.Setters>
-            <Setter Property="Margin" Value="5" />
+            <Setter Property="Margin" Value="0,6" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0,0,1,1" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
         </Style.Setters>
     </Style>
     <Style Selector=".Markdown_Avalonia_MarkdownViewer Border.TightTable">
@@ -88,7 +89,7 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1,1,0,0" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="Padding" Value="10,6" />
         </Style.Setters>
     </Style>
     <Style Selector=".Markdown_Avalonia_MarkdownViewer Grid.Table">
@@ -123,7 +124,8 @@
         <Style.Setters>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Margin" Value="5,0,5,0" />
+            <Setter Property="Margin" Value="0,6" />
+            <Setter Property="Padding" Value="10,8" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Background" Value="#1E1D1D" />
         </Style.Setters>
@@ -131,6 +133,8 @@
     <Style Selector=".Markdown_Avalonia_MarkdownViewer TextBlock.CodeBlock">
         <Style.Setters>
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, menlo, monaco, courier new, monospace" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="LineHeight" Value="20" />
             <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         </Style.Setters>
     </Style>
@@ -143,7 +147,7 @@
 
     <Style Selector=".Markdown_Avalonia_MarkdownViewer Border.Note">
         <Style.Setters>
-            <Setter Property="Margin" Value="5,0,5,0" />
+            <Setter Property="Margin" Value="0,6" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="6" />
@@ -152,7 +156,7 @@
     </Style>
     <Style Selector=".Markdown_Avalonia_MarkdownViewer ctxt|CTextBlock.Note">
         <Style.Setters>
-            <Setter Property="Margin" Value="10,5" />
+            <Setter Property="Margin" Value="10,6" />
         </Style.Setters>
     </Style>
 
@@ -171,11 +175,15 @@
         <Style.Setters>
             <Setter Property="BorderBrush" Value="#4A4763" />
             <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="Background" Value="#1E1D1D" />
+            <Setter Property="CornerRadius" Value="0,4,4,0" />
+            <Setter Property="Margin" Value="0,4" />
+            <Setter Property="Padding" Value="6,2" />
         </Style.Setters>
     </Style>
     <Style Selector=".Markdown_Avalonia_MarkdownViewer StackPanel.Blockquote">
         <Style.Setters>
-            <Setter Property="Margin" Value="10,5" />
+            <Setter Property="Margin" Value="8,4" />
         </Style.Setters>
     </Style>
 

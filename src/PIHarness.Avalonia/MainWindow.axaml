@@ -9,7 +9,7 @@
         Width="1280" Height="820" MinWidth="960" MinHeight="640"
         Background="{DynamicResource WindowBrush}"
         Foreground="{DynamicResource PrimaryTextBrush}"
-        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC" FontSize="14"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, WenQuanYi Micro Hei, Inter" FontSize="14"
         Loaded="OnLoaded" KeyDown="OnWindowKeyDown">
     <Window.Resources>
         <ContextMenu x:Key="MessageContextMenu">
@@ -26,11 +26,11 @@
         <DataTemplate x:Key="UserMessageTemplate">
             <Grid Margin="70,8,18,8">
                 <Border MaxWidth="760" HorizontalAlignment="Right" Name="UserBubble"
-                        Background="{DynamicResource UserBubbleBrush}" CornerRadius="9" Padding="14,10"
+                        Classes="msg-user" CornerRadius="9" Padding="14,10"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
-                        <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
                         <ItemsControl ItemsSource="{Binding Images}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -52,14 +52,13 @@
 
         <DataTemplate x:Key="QueuedMessageTemplate">
             <Grid Margin="70,4,18,4">
-                <Border MaxWidth="760" HorizontalAlignment="Right" Background="Transparent"
-                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="9"
+                <Border MaxWidth="760" HorizontalAlignment="Right" Classes="msg-queued" CornerRadius="9"
                         Padding="14,8" ContextMenu="{StaticResource QueuedMessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
                         <TextBlock Text="⏳ 排队中 · 当前回答结束后自动发送（右键可撤回）"
                                    Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,0,0,4" />
-                        <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
                         <ItemsControl ItemsSource="{Binding Images}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -81,24 +80,24 @@
 
         <DataTemplate x:Key="AssistantMessageTemplate">
             <Grid Margin="18,8,70,8">
-                <Border MaxWidth="880" HorizontalAlignment="Left" Background="Transparent" CornerRadius="6" Padding="2"
+                <Border MaxWidth="880" HorizontalAlignment="Left" Classes="msg-assistant" CornerRadius="6" Padding="2"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
                 </Border>
             </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="SystemMessageTemplate">
-            <Border Margin="18,5,70,5" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            <Border Margin="18,5,70,5" Classes="msg-system"
                     CornerRadius="6" Padding="10,7" ContextMenu="{StaticResource MessageContextMenu}"
                     Classes.highlighted="{Binding IsHighlighted}">
-                <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
             </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="ErrorMessageTemplate">
-            <Border Margin="18,6,70,6" Background="#392525" CornerRadius="6" Padding="11,8"
+            <Border Margin="18,6,70,6" Classes="msg-error" CornerRadius="6" Padding="11,8"
                     ContextMenu="{StaticResource MessageContextMenu}"
                     Classes.highlighted="{Binding IsHighlighted}">
                 <TextBlock Text="{Binding Text}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
@@ -115,21 +114,36 @@
         <DataTemplate x:Key="ThinkingMessageTemplate">
             <Expander Margin="18,4,70,4" Foreground="{DynamicResource SecondaryTextBrush}"
                       Header="思考过程" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-                <Border Margin="0,6,0,0" Padding="10,4" ContextMenu="{StaticResource MessageContextMenu}"
+                <Border Classes="msg-thinking" Margin="0,6,0,0" Padding="10,4" CornerRadius="6"
+                        ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
                 </Border>
             </Expander>
         </DataTemplate>
 
         <DataTemplate x:Key="ToolMessageTemplate">
             <Expander Margin="18,4,70,4" Foreground="{DynamicResource SecondaryTextBrush}"
-                      Header="{Binding Title}" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
-                <Border Background="{DynamicResource PanelBrush}" CornerRadius="6"
-                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                      IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                <Expander.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Classes="tool-status-badge"
+                                   Classes.tool-error="{Binding IsError}"
+                                   Classes.tool-running="{Binding IsRunning}"
+                                   Classes.tool-done="{Binding IsCompleted}"
+                                   Margin="0,0,6,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding SummaryArg}" Foreground="{DynamicResource MutedTextBrush}"
+                                   FontSize="12" Margin="8,0,0,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding SummaryArg}" VerticalAlignment="Center"
+                                   IsVisible="{Binding SummaryArg, Converter={StaticResource StringNotEmptyToBool}}" />
+                    </StackPanel>
+                </Expander.Header>
+                <Border Classes="tool-card" CornerRadius="6"
                         Margin="0,6,0,0" Padding="10,7" ContextMenu="{StaticResource MessageContextMenu}"
+                        Classes.tool-error="{Binding IsError}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer Markdown="{Binding Text}" />
+                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
                 </Border>
             </Expander>
         </DataTemplate>
@@ -156,35 +170,38 @@
         </TreeDataTemplate>
 
         <DataTemplate x:Key="SessionItemInnerTemplate" DataType="{x:Type vm:SessionItemViewModel}">
-            <StackPanel Margin="2,3,4,3" Cursor="Hand" PointerReleased="OnSessionItemClick"
-                        Classes.current="{Binding IsCurrent}" Classes.starred="{Binding IsStarred}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource PrimaryTextBrush}" />
-                    <TextBlock Grid.Column="1" Text="★" Foreground="{DynamicResource StarBrush}" Margin="6,0,0,0"
-                               IsVisible="{Binding IsStarred}" />
-                </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                    <TextBlock Text="● 未读 " Foreground="{DynamicResource UnreadBrush}" FontSize="11"
-                               FontWeight="SemiBold" IsVisible="{Binding HasUnread}" />
-                    <TextBlock Text="◌ 处理中 " Foreground="{DynamicResource AccentBrush}" FontSize="11"
-                               IsVisible="{Binding IsBusy}" />
-                    <TextBlock Text="最新 · " Foreground="{DynamicResource AccentBrush}" FontSize="11"
-                               IsVisible="{Binding IsLatest}" />
-                    <TextBlock Text="{Binding RelativeActivityText}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
-                </StackPanel>
-                <StackPanel.ContextMenu>
+            <Border Classes="session-card" Classes.current="{Binding IsCurrent}" Classes.starred="{Binding IsStarred}"
+                    Padding="6,4" Margin="0,1" Cursor="Hand" PointerReleased="OnSessionItemClick"
+                    ToolTip.Tip="{Binding ActivityToolTip}">
+                <Border.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="重命名…" Tag="{Binding Session}" Click="OnRenameSessionClick" />
                         <MenuItem Header="{Binding StarMenuHeader}" Tag="{Binding Session}" Click="OnToggleStarClick" />
                         <MenuItem Header="{Binding ArchiveMenuHeader}" Tag="{Binding Session}" Click="OnArchiveSessionClick" />
                     </ContextMenu>
-                </StackPanel.ContextMenu>
-            </StackPanel>
+                </Border.ContextMenu>
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource PrimaryTextBrush}" />
+                        <TextBlock Grid.Column="1" Text="★" Foreground="{DynamicResource StarBrush}" Margin="6,0,0,0"
+                                   IsVisible="{Binding IsStarred}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                        <TextBlock Text="● 未读 " Foreground="{DynamicResource UnreadBrush}" FontSize="11"
+                                   FontWeight="SemiBold" IsVisible="{Binding HasUnread}" />
+                        <TextBlock Text="◌ 处理中 " Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                                   IsVisible="{Binding IsBusy}" />
+                        <TextBlock Text="最新 · " Foreground="{DynamicResource AccentBrush}" FontSize="11"
+                                   IsVisible="{Binding IsLatest}" />
+                        <TextBlock Text="{Binding RelativeActivityText}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="ProjectGroupTemplate" DataType="{x:Type vm:ProjectGroupViewModel}">
@@ -282,13 +299,15 @@
                             <TextBlock x:Name="ProcessingSpinner" Text="⣾" FontSize="13" Margin="0,1,6,0"
                                        Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsStreaming}" />
                             <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                       TextTrimming="CharacterEllipsis" />
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
                         </StackPanel>
                         <TextBlock Text="{Binding BackgroundActivityText}" Foreground="{DynamicResource UnreadBrush}"
                                    FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding BackgroundActivityText}"
                                    IsVisible="{Binding BackgroundActivityText, Converter={StaticResource StringNotEmptyToBool}}" />
                         <TextBlock Text="{Binding ModelText}" Foreground="{DynamicResource MutedTextBrush}"
-                                   FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                   FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding ModelText}" />
                     </StackPanel>
                 </Border>
 
@@ -335,27 +354,29 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,12">
+            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" MinWidth="140" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
+                    <StackPanel VerticalAlignment="Center" MinWidth="140">
                         <TextBlock Text="{Binding CurrentTitle}" FontSize="16" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" />
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding CurrentTitle}" />
                         <TextBlock Text="{Binding CurrentCwd}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis" />
+                                   FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding CurrentCwd}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Button Classes="flat" Content="重载" Command="{Binding ReloadCommand}" Margin="0,0,8,0" />
-                        <Button Classes="flat" Content="导出" Click="OnExportConversationClick" Margin="0,0,8,0" />
-                        <Button Classes="flat" Content="查找" Click="OnFindBarOpenClick" Margin="0,0,8,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <Button Classes="flat" Content="重载" Command="{Binding ReloadCommand}" Padding="7,5" Margin="0,0,3,0" />
+                        <Button Classes="flat" Content="导出" Click="OnExportConversationClick" Padding="7,5" Margin="0,0,3,0" />
+                        <Button Classes="flat" Content="查找" Click="OnFindBarOpenClick" Padding="7,5" Margin="0,0,6,0" />
                         <TextBlock Text="{Binding TotalTokensText}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                   VerticalAlignment="Center" Margin="0,0,14,0" FontSize="12" />
-                        <ComboBox x:Name="ModelSelector" Width="280" MaxDropDownHeight="420"
+                                   VerticalAlignment="Center" Margin="0,0,8,0" FontSize="12"
+                                   ToolTip.Tip="{Binding TotalTokensText}" />
+                        <ComboBox x:Name="ModelSelector" MinWidth="160" MaxWidth="260" Width="210" MaxDropDownHeight="420"
                                   PlaceholderText="选择会话后可切换模型"
-                                  ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
+                                  ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=OneWay}"
                                   IsEnabled="{Binding CanChangeModel}" SelectionChanged="OnModelSelectionChanged">
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
@@ -363,8 +384,8 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <TextBlock Text="{Binding MessageCountText}" Margin="14,0,0,0"
-                                   Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding MessageCountText}" Margin="8,0,0,0"
+                                   Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" FontSize="12" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -378,9 +399,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="TabBorder" CornerRadius="6" Padding="9,4" Margin="0,0,5,0"
-                                    Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                    BorderThickness="1" Cursor="Hand" PointerReleased="OnConversationTabClick"
+                            <Border x:Name="TabBorder" Classes="tab-chip" Padding="9,4" Margin="0,0,5,0"
+                                    Cursor="Hand" PointerReleased="OnConversationTabClick"
                                     Classes.active="{Binding IsActive}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="● " Foreground="{DynamicResource UnreadBrush}" FontSize="11"
@@ -426,6 +446,11 @@
                          Background="Transparent" BorderThickness="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
                     <ListBox.ItemTemplate>
                         <p:MessageTemplateSelector />
                     </ListBox.ItemTemplate>

@@ -1,25 +1,21 @@
 // Created: 2026-09-12
-// Purpose: Avalonia main window behavior: session tree/search interactions, conversation tabs,
-//          in-conversation find, message actions, export, image pickers and capture support.
+// Purpose: Avalonia main window entry: ViewModel lifecycle, window-level shell/hotkey
+//          coordination, sidebar tree/search interactions, composer image attachments, and QA probes.
 
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using Bitmap = Avalonia.Media.Imaging.Bitmap;
-using PIHarness.App.ViewModels;
 using PIHarness.App.Presentation;
+using PIHarness.App.ViewModels;
 using PIHarness.Avalonia.Presentation;
 using PIHarness.Avalonia.Shell;
 using PIHarness.Core.Models;
@@ -30,17 +26,11 @@ namespace PIHarness.Avalonia;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
-    private readonly HashSet<ChatItemViewModel> _subscribedMessages = [];
-    private readonly ChatScrollCoordinator _scrollCoordinator = new(1);
     private readonly DispatcherTimer _activityTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private readonly DispatcherTimer _spinnerTimer = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private readonly string[] _spinnerFrames = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
     private int _spinnerFrame;
-    private BulkObservableCollection<ChatItemViewModel>? _attachedMessages;
     private bool _shutdownComplete;
-    private readonly List<ChatItemViewModel> _findMatches = [];
-    private readonly List<ChatItemViewModel> _highlightedMessages = [];
-    private int _findIndex;
     private readonly LinuxShell? _shell = OperatingSystem.IsLinux() ? new LinuxShell() : null;
     private X11Attention? _attention;
     private X11Hotkey? _hotkey;
@@ -68,9 +58,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _viewModel;
         UpdateWindowTitle();
-        MessageList.PointerWheelChanged += OnMessagePointerWheelChanged;
         Presentation.MessageTemplateSelector.WindowResources = this.Resources;
-        AttachActiveMessages();
+        InitializeConversationSurface();
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ConversationAttention += OnConversationAttention;
         Activated += (_, _) =>
@@ -96,17 +85,6 @@ public partial class MainWindow : Window
         _spinnerTimer.Start();
     }
 
-    private void AttachActiveMessages()
-    {
-        if (_attachedMessages is not null)
-        {
-            _attachedMessages.CollectionChanged -= OnMessagesChanged;
-        }
-
-        _attachedMessages = _viewModel.Messages;
-        _attachedMessages.CollectionChanged += OnMessagesChanged;
-    }
-
     private void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
         if (args.Key == Key.F && args.KeyModifiers == KeyModifiers.Control)
@@ -116,26 +94,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnMessagePointerWheelChanged(object? sender, PointerWheelEventArgs args)
-    {
-        _scrollCoordinator.OnUserWheel((int)(args.Delta.Y * 120));
-        if (args.Delta.Y > 0)
-        {
-            CancelPendingAutoScroll();
-        }
-
-        UpdateReturnToLatestVisibility();
-    }
-
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName == nameof(MainViewModel.Active))
         {
-            AttachActiveMessages();
-            _scrollCoordinator.Reset();
-            CancelPendingAutoScroll();
-            UpdateReturnToLatestVisibility();
-            CloseFindBar();
+            OnActiveConversationChanged();
         }
         else if (args.PropertyName is nameof(MainViewModel.UnreadCount) or nameof(MainViewModel.BusyCount))
         {
@@ -259,7 +222,7 @@ public partial class MainWindow : Window
         {
             Process.Start(FolderLauncher.CreateStartInfo(cwd));
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or IOException)
         {
             _viewModel.ReportRecoverableError($"打开目录失败：{error.Message}");
         }
@@ -379,7 +342,7 @@ public partial class MainWindow : Window
             await process.WaitForExitAsync();
             return output.Trim();
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
         {
             return "unavailable";
         }
@@ -413,7 +376,7 @@ public partial class MainWindow : Window
             await process.WaitForExitAsync();
             return process.ExitCode == 0 ? output.Trim() : "unavailable";
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
         {
             return "unavailable";
         }
@@ -435,104 +398,6 @@ public partial class MainWindow : Window
         #pragma warning disable CS0618
         bitmap.Save(stream);
         #pragma warning restore CS0618
-    }
-
-    // ---- Message stream following ----
-
-    private void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs args)
-    {
-        if (args.Action == NotifyCollectionChangedAction.Reset)
-        {
-            _subscribedMessages.Clear();
-            _scrollCoordinator.Reset();
-            UpdateReturnToLatestVisibility();
-        }
-
-        if (args.NewItems is not null)
-        {
-            foreach (ChatItemViewModel item in args.NewItems)
-            {
-                item.PropertyChanged += OnMessagePropertyChanged;
-                _subscribedMessages.Add(item);
-                if (item.Kind == ChatItemKind.User)
-                {
-                    _scrollCoordinator.ReturnToLatest();
-                }
-            }
-        }
-
-        if (args.OldItems is not null)
-        {
-            foreach (ChatItemViewModel item in args.OldItems)
-            {
-                item.PropertyChanged -= OnMessagePropertyChanged;
-                _subscribedMessages.Remove(item);
-            }
-        }
-
-        ScrollToBottomIfNeeded();
-    }
-
-    private void OnMessagePropertyChanged(object? sender, PropertyChangedEventArgs args)
-    {
-        if (args.PropertyName == nameof(ChatItemViewModel.Text))
-        {
-            ScrollToBottomIfNeeded();
-        }
-    }
-
-    private void CancelPendingAutoScroll() => _pendingScroll = false;
-
-    private bool _pendingScroll;
-
-    private void ScrollToBottomIfNeeded()
-    {
-        if (!_scrollCoordinator.IsFollowingLatest || _viewModel.DisplayMessages.Count == 0)
-        {
-            return;
-        }
-
-        if (_pendingScroll)
-        {
-            return;
-        }
-
-        _pendingScroll = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            MessageList.ScrollIntoView(_viewModel.DisplayMessages[^1]);
-            var scrollViewer = FindScrollViewer(MessageList);
-            scrollViewer?.ScrollToEnd();
-            _pendingScroll = false;
-        }, DispatcherPriority.Background);
-    }
-
-    private ScrollViewer? FindScrollViewer(Control control)
-    {
-        if (control is ScrollViewer viewer)
-        {
-            return viewer;
-        }
-
-        foreach (var child in global::Avalonia.VisualTree.VisualExtensions.GetVisualChildren(control))
-        {
-            if (child is Control childControl && FindScrollViewer(childControl) is { } match)
-            {
-                return match;
-            }
-        }
-
-        return null;
-    }
-
-    private void UpdateReturnToLatestVisibility() =>
-        ReturnToLatestButton.IsVisible = !_scrollCoordinator.IsFollowingLatest;
-
-    private void OnReturnToLatestClick(object? sender, RoutedEventArgs args)
-    {
-        _scrollCoordinator.ReturnToLatest();
-        UpdateReturnToLatestVisibility();
-        ScrollToBottomIfNeeded();
     }
 
     // ---- Sidebar interactions ----
@@ -659,72 +524,7 @@ public partial class MainWindow : Window
         await _viewModel.SetArchivedAsync([session], !_viewModel.IsArchived(session));
     }
 
-    // ---- Conversation tabs ----
-
-    private void OnConversationTabClick(object? sender, PointerReleasedEventArgs args)
-    {
-        if (sender is Border { DataContext: ConversationViewModel conversation })
-        {
-            _viewModel.ActivateConversation(conversation);
-            PromptBox.Focus();
-        }
-    }
-
-    private async void OnCloseConversationClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not Button { Tag: ConversationViewModel conversation })
-        {
-            return;
-        }
-
-        try
-        {
-            await _viewModel.CloseConversationAsync(conversation);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
-        {
-            _viewModel.ReportRecoverableError($"关闭会话失败：{error.Message}");
-        }
-    }
-
-    // ---- Message actions ----
-
-    private async void OnCopyMessageClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: ChatItemViewModel item })
-        {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is not null)
-            {
-                var transfer = new DataTransfer();
-                transfer.Add(DataTransferItem.CreateText(item.Text));
-                await clipboard.SetDataAsync(transfer);
-            }
-
-            _viewModel.ReportRecoverableError("已复制该条消息全文。");
-        }
-    }
-
-    private void OnQuoteMessageClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: ChatItemViewModel item })
-        {
-            var quoted = string.Join("\n", item.Text.Split('\n').Select(line => "> " + line)) + "\n\n";
-            _viewModel.InputText = string.IsNullOrWhiteSpace(_viewModel.InputText)
-                ? quoted
-                : quoted + _viewModel.InputText;
-            PromptBox.Focus();
-            PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
-        }
-    }
-
-    private void OnRevokeQueuedClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: ChatItemViewModel item })
-        {
-            _viewModel.RevokeQueuedMessage(item);
-        }
-    }
+    // ---- Image attachments & composer ----
 
     private async void OnPreviewImageClick(object? sender, RoutedEventArgs args)
     {
@@ -810,8 +610,6 @@ public partial class MainWindow : Window
         var scaled = bitmap.CreateScaledBitmap(new global::Avalonia.PixelSize(maxWidth, Math.Max(1, height)));
         return scaled;
     }
-
-    // ---- Composer ----
 
     private async void OnPromptBoxKeyDown(object? sender, KeyEventArgs args)
     {
@@ -909,163 +707,6 @@ public partial class MainWindow : Window
         }
 
         return false;
-    }
-
-    private async void OnModelSelectionChanged(object? sender, SelectionChangedEventArgs args)
-    {
-        if (args.AddedItems.Count == 1 && args.AddedItems[0] is ModelOptionViewModel model)
-        {
-            await _viewModel.SelectModelAsync(model);
-        }
-    }
-
-    // ---- Export ----
-
-    private async void OnExportConversationClick(object? sender, RoutedEventArgs args)
-    {
-        var markdown = _viewModel.ExportActiveConversationMarkdown();
-        if (string.IsNullOrWhiteSpace(markdown))
-        {
-            _viewModel.ReportRecoverableError("当前会话还没有可导出的内容。");
-            return;
-        }
-
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-        {
-            Title = "导出会话为 Markdown",
-            DefaultExtension = "md",
-            FileTypeChoices = [new FilePickerFileType("Markdown") { Patterns = ["*.md"] }],
-        });
-        if (file is null)
-        {
-            return;
-        }
-
-        try
-        {
-            await using var stream = await file.OpenWriteAsync();
-            await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-            await writer.WriteAsync(markdown);
-            _viewModel.ReportRecoverableError($"已导出到 {file.Name}");
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            _viewModel.ReportRecoverableError($"导出失败：{error.Message}");
-        }
-    }
-
-    // ---- In-conversation find ----
-
-    private void OnFindBarOpenClick(object? sender, RoutedEventArgs args) => OpenFindBar();
-
-    private void OpenFindBar()
-    {
-        FindPanel.IsVisible = true;
-        FindBox.Focus();
-        FindBox.SelectAll();
-    }
-
-    private void CloseFindBar()
-    {
-        FindPanel.IsVisible = false;
-        ClearFindHighlights();
-        _findMatches.Clear();
-        _findIndex = -1;
-        FindCountText.Text = "";
-    }
-
-    private void ClearFindHighlights()
-    {
-        foreach (var message in _highlightedMessages)
-        {
-            message.IsHighlighted = false;
-        }
-
-        _highlightedMessages.Clear();
-    }
-
-    private void OnFindTextChanged(object? sender, TextChangedEventArgs args) => RunFind();
-
-    private void RunFind()
-    {
-        var query = FindBox.Text?.Trim() ?? string.Empty;
-        ClearFindHighlights();
-        _findMatches.Clear();
-        _findIndex = -1;
-        if (query.Length > 0)
-        {
-            foreach (var message in _viewModel.DisplayMessages)
-            {
-                if (message.Kind is ChatItemKind.User or ChatItemKind.Assistant or ChatItemKind.System
-                        or ChatItemKind.Error or ChatItemKind.Queued or ChatItemKind.Tool &&
-                    message.Text.Contains(query, StringComparison.OrdinalIgnoreCase))
-                {
-                    _findMatches.Add(message);
-                }
-            }
-        }
-
-        if (_findMatches.Count > 0)
-        {
-            _findIndex = 0;
-            ShowCurrentFind();
-        }
-        else
-        {
-            FindCountText.Text = query.Length == 0 ? "" : "无结果";
-        }
-    }
-
-    private void OnFindNextClick(object? sender, RoutedEventArgs args) => MoveFind(1);
-
-    private void OnFindPreviousClick(object? sender, RoutedEventArgs args) => MoveFind(-1);
-
-    private void OnFindBarCloseClick(object? sender, RoutedEventArgs args) => CloseFindBar();
-
-    private void OnFindBoxKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Enter)
-        {
-            MoveFind(args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
-            args.Handled = true;
-        }
-        else if (args.Key == Key.Escape)
-        {
-            CloseFindBar();
-            args.Handled = true;
-        }
-        else if (args.Key == Key.F && args.KeyModifiers == KeyModifiers.Control)
-        {
-            OpenFindBar();
-            args.Handled = true;
-        }
-    }
-
-    private void MoveFind(int delta)
-    {
-        if (_findMatches.Count == 0)
-        {
-            return;
-        }
-
-        _findIndex = (_findIndex + delta + _findMatches.Count) % _findMatches.Count;
-        ShowCurrentFind();
-    }
-
-    private void ShowCurrentFind()
-    {
-        if (_findIndex < 0 || _findIndex >= _findMatches.Count)
-        {
-            return;
-        }
-
-        ClearFindHighlights();
-        var match = _findMatches[_findIndex];
-        match.IsHighlighted = true;
-        _highlightedMessages.Add(match);
-        FindCountText.Text = $"{_findIndex + 1}/{_findMatches.Count}";
-        _scrollCoordinator.OnUserWheel(120);
-        MessageList.ScrollIntoView(match);
     }
 
     protected override void OnClosed(EventArgs args)

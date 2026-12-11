@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PIHarness.Core\PIHarness.Core.csproj" />
     <ProjectReference Include="..\..\src\PIHarness.ViewModels\PIHarness.ViewModels.csproj" />
+    <ProjectReference Include="..\..\src\PIHarness.Avalonia\PIHarness.Avalonia.csproj" />
   </ItemGroup>
   <!-- 依赖 WPF 文档对象与 Application 的用例只在 Windows 编译。 -->
   <ItemGroup Condition="'$(OS)' == 'Windows_NT'">

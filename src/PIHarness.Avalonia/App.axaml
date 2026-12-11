@@ -95,6 +95,117 @@
             </Style.Resources>
         </Style>
 
+        <!-- Sidebar session cards -->
+        <Style Selector="Border.session-card">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.session-card:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Border.session-card.starred">
+            <Setter Property="BorderBrush" Value="{DynamicResource StarBrush}" />
+        </Style>
+        <Style Selector="Border.session-card.current">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.session-card.current:pointerover">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <!-- Conversation tab chips -->
+        <Style Selector="Border.tab-chip">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Border.tab-chip:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Border.tab-chip.active">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.tab-chip.active:pointerover">
+            <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <!-- Message bubbles & tool cards (use style classes so .highlighted and .tool-error override local defaults) -->
+        <Style Selector="Border.msg-user">
+            <Setter Property="Background" Value="{DynamicResource UserBubbleBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-queued">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-assistant">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-system">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-error">
+            <Setter Property="Background" Value="#392525" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.msg-thinking">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.tool-card">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.tool-card.tool-error">
+            <Setter Property="Background" Value="#392525" />
+            <Setter Property="BorderBrush" Value="#7A3B3B" />
+        </Style>
+        <Style Selector="TextBlock.tool-status-badge">
+            <Setter Property="Text" Value="•" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.tool-status-badge.tool-done">
+            <Setter Property="Text" Value="✓" />
+            <Setter Property="Foreground" Value="#7FD1AE" />
+        </Style>
+        <Style Selector="TextBlock.tool-status-badge.tool-running">
+            <Setter Property="Text" Value="◌" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="TextBlock.tool-status-badge.tool-error">
+            <Setter Property="Text" Value="✕" />
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+        </Style>
+        <Style Selector="Border.highlighted">
+            <Setter Property="Background" Value="{DynamicResource HighlightBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.tool-card.highlighted">
+            <Setter Property="Background" Value="{DynamicResource HighlightBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.tool-card.tool-error.highlighted">
+            <Setter Property="Background" Value="{DynamicResource HighlightBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
     </Application.Styles>
     <Application.Resources>
         <ResourceDictionary>
