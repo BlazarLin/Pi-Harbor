@@ -1,4 +1,4 @@
-name: Windows Release
+name: Release
 on:
   push:
     tags: ['v*']
@@ -6,14 +6,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: windows-release-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  package:
+  package-windows-wpf:
     runs-on: windows-2025
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -29,7 +27,7 @@ jobs:
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
             throw "Tag must match project version v$version"
           }
-      - name: Test and build EXE and ZIP
+      - name: Test and build WPF EXE and ZIP
         shell: pwsh
         run: ./scripts/build-release.ps1 -IncludeInstaller -SkipSmokeCapture
       - name: Verify portable app, installer upgrade and uninstall
@@ -37,7 +35,7 @@ jobs:
         run: |
           [xml]$project = Get-Content src/PIHarness.App/PIHarness.App.csproj
           ./scripts/verify-release.ps1 -AssetDirectory artifacts -VerificationDirectory artifacts/release-verification -ExpectedVersion ([string]$project.Project.PropertyGroup.Version) -ExpectedCommit $env:GITHUB_SHA
-      - name: Keep downloadable build artifacts
+      - name: Upload Windows WPF artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Pi-Harbor-windows
@@ -46,20 +44,87 @@ jobs:
             artifacts/Pi-Harbor-Setup-win-x64.exe
             artifacts/Pi-Harbor-win-x64.zip
             artifacts/SHA256SUMS.txt
-      - name: Create draft GitHub Release
-        if: github.ref_type == 'tag'
+
+  package-windows-avalonia:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish cross-platform Avalonia Windows portable ZIP
         shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          $publishDir = 'artifacts/Pi-Harbor-Avalonia-win-x64'
+          dotnet publish src/PIHarness.Avalonia/PIHarness.Avalonia.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=portable -p:DebugSymbols=true -o $publishDir
+          if ($LASTEXITCODE -ne 0) { throw 'Avalonia win-x64 publish failed.' }
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md -Destination $publishDir
+          $zipPath = 'artifacts/Pi-Harbor-Avalonia-win-x64.zip'
+          Compress-Archive -Path "$publishDir/*" -DestinationPath $zipPath -CompressionLevel Optimal -Force
+          $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllLines('artifacts/SHA256SUMS-avalonia-win.txt', [string[]]@("$hash  Pi-Harbor-Avalonia-win-x64.zip"), [Text.UTF8Encoding]::new($false))
+      - name: Upload Windows Avalonia artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Pi-Harbor-avalonia-windows
+          if-no-files-found: error
+          path: |
+            artifacts/Pi-Harbor-Avalonia-win-x64.zip
+            artifacts/SHA256SUMS-avalonia-win.txt
+
+  package-linux-avalonia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test and build Linux portable tar.gz and Debian package
+        run: ./scripts/build-release-linux.sh
+      - name: Upload Linux Avalonia artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Pi-Harbor-linux
+          if-no-files-found: error
+          path: |
+            artifacts/Pi-Harbor-linux-x64.tar.gz
+            artifacts/pi-harbor_*_amd64.deb
+            artifacts/SHA256SUMS-linux.txt
+
+  publish-release:
+    if: github.ref_type == 'tag'
+    needs: [package-windows-wpf, package-windows-avalonia, package-linux-avalonia]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Download all release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft > $env:RUNNER_TEMP/release-state.json 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            $existing = Get-Content $env:RUNNER_TEMP/release-state.json | ConvertFrom-Json
-            if (-not $existing.isDraft) { throw 'Refusing to overwrite assets of a published release.' }
-          } else {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --verify-tag --draft --title "Pi Harbor $tag" --notes-file .github/RELEASE_NOTES.md
-            if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
-          }
-          gh release upload $tag artifacts/Pi-Harbor-Setup-win-x64.exe artifacts/Pi-Harbor-win-x64.zip artifacts/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Release asset upload failed.' }
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft > "$RUNNER_TEMP/release-state.json" 2>/dev/null; then
+            if grep -q '"isDraft":false' "$RUNNER_TEMP/release-state.json"; then
+              echo "Refusing to overwrite assets of a published release." >&2
+              exit 1
+            fi
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Pi Harbor $tag" --notes-file .github/RELEASE_NOTES.md
+          fi
+          gh release upload "$tag" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber

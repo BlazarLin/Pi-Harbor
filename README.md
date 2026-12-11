@@ -7,7 +7,7 @@
 
 按项目浏览本机 Pi 会话，找回最近的交流，继续文字与图片对话。无需启动本地 Web 服务。
 
-**源码版本：1.9.0 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
+**源码版本：2.0.0 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
 
 ### 1.7.1 更新（2026-09-30）
 
@@ -64,6 +64,7 @@ Overview 与输出预览（全部使用独立生成的演示会话，不含真�
 
 | 文件 | 使用方式 |
 | --- | --- |
+| `Pi-Harbor-Avalonia-win-x64.zip` | Windows 跨平台 Avalonia 便携版（2.0 Obsidian Command 全新界面），解压后运行 `Pi-Harbor-Avalonia.exe` |
 | `Pi-Harbor-Setup-win-x64.exe` | Windows：当前用户安装、开始菜单入口、可选桌面快捷方式，支持升级和卸载 |
 | `Pi-Harbor-win-x64.zip` | Windows 便携版，解压后运行 `Pi-Harbor.exe` |
 | `pi-harbor_<版本>_amd64.deb` | Ubuntu/Debian：安装到 `/opt/pi-harbor`，提供 `pi-harbor` 命令与桌面图标 |
@@ -76,7 +77,7 @@ Linux 桌面版使用 Avalonia 前端，与 Windows 共用同一套数据层和�
 
 ```bash
 # 系统级安装（提供 /usr/bin/pi-harbor 与桌面入口）
-sudo apt install ./pi-harbor_1.9.0_amd64.deb
+sudo apt install ./pi-harbor_2.0.0_amd64.deb
 
 # 或者用户级安装（无需 root，默认装到 ~/.local）
 tar -xzf Pi-Harbor-linux-x64.tar.gz
