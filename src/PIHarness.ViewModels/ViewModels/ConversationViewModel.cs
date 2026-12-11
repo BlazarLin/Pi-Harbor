@@ -501,6 +501,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 OnPropertyChanged(nameof(CanSwitchSession));
                 OnPropertyChanged(nameof(CanChangeModel));
                 OnPropertyChanged(nameof(CanReconnect));
+                OnPropertyChanged(nameof(CanReload));
                 ReconnectCommand.RaiseCanExecuteChanged();
                 ReloadCommand.RaiseCanExecuteChanged();
                 SendCommand.RaiseCanExecuteChanged();
@@ -854,7 +855,12 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         try
         {
             var snapshot = await historyTask.ConfigureAwait(false);
-            var items = snapshot.Items.Select(CreateHistoryViewModel).ToArray();
+            var toolArgsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            var items = new ChatItemViewModel[snapshot.Items.Count];
+            for (var index = 0; index < snapshot.Items.Count; index++)
+            {
+                items[index] = CreateHistoryViewModel(snapshot.Items[index], toolArgsByKey);
+            }
             var total = new TokenUsage(
                 snapshot.Items.Sum(item => item.Metrics?.Input ?? 0),
                 snapshot.Items.Sum(item => item.Metrics?.Output ?? 0),
@@ -879,14 +885,62 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         }
     }
 
-    private static ChatItemViewModel CreateHistoryViewModel(SessionHistoryItem item) =>
-        new(item.Kind, item.Text)
+    private static ChatItemViewModel CreateHistoryViewModel(
+        SessionHistoryItem item,
+        IDictionary<string, string> toolArgsByKey)
+    {
+        var title = item.Title;
+        string? summaryArg = null;
+        if (item.Kind == ChatItemKind.Tool)
         {
-            Title = item.Title,
+            if (item.Title.StartsWith("工具：", StringComparison.Ordinal))
+            {
+                var toolName = item.Title["工具：".Length..];
+                var extracted = ToolSummaryFormatter.ExtractSummaryArg(item.Text);
+                if (!string.IsNullOrEmpty(extracted))
+                {
+                    summaryArg = extracted;
+                    if (!string.IsNullOrWhiteSpace(item.Key))
+                    {
+                        toolArgsByKey[item.Key] = extracted;
+                    }
+                }
+
+                title = ToolSummaryFormatter.FormatHeader(toolName, summaryArg, ToolExecutionPhase.Completed, item.IsError);
+            }
+            else if (item.Title.StartsWith("工具结果：", StringComparison.Ordinal))
+            {
+                var toolName = item.Title["工具结果：".Length..];
+                if (!string.IsNullOrWhiteSpace(item.Key) && toolArgsByKey.TryGetValue(item.Key, out var pairedArg))
+                {
+                    summaryArg = pairedArg;
+                }
+
+                title = ToolSummaryFormatter.FormatHeader(toolName, summaryArg, ToolExecutionPhase.Completed, item.IsError);
+            }
+            else if (item.Title.StartsWith("命令：", StringComparison.Ordinal))
+            {
+                var command = item.Title["命令：".Length..];
+                var extracted = ToolSummaryFormatter.ExtractSummaryArg(command);
+                if (!string.IsNullOrEmpty(extracted))
+                {
+                    summaryArg = extracted;
+                }
+
+                title = ToolSummaryFormatter.FormatHeader("bash", summaryArg, ToolExecutionPhase.Completed, item.IsError);
+            }
+        }
+
+        return new ChatItemViewModel(item.Kind, item.Text)
+        {
+            Title = title,
             Key = item.Key,
             IsError = item.IsError,
             IsCompleted = item.Kind == ChatItemKind.Tool,
+            IsRunning = false,
+            SummaryArg = summaryArg,
         };
+    }
 
     private void OnRpcEventReceived(object? sender, PiRpcEvent rpcEvent)
     {
@@ -979,7 +1033,17 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 var toolName = ReadString(deltaEvent, "toolName");
                 var toolId = ReadString(deltaEvent, "id");
                 var item = GetOrCreateStreamItem(contentIndex, ChatItemKind.Tool);
-                item.Title = $"工具：{toolName}";
+                var rawArgs = deltaEvent.TryGetProperty("arguments", out var arguments) ? arguments.ToString()
+                    : deltaEvent.TryGetProperty("args", out var args) ? args.ToString()
+                    : null;
+                var summaryArg = ToolSummaryFormatter.ExtractSummaryArg(rawArgs);
+                if (!string.IsNullOrEmpty(summaryArg))
+                {
+                    item.SummaryArg = summaryArg;
+                }
+
+                item.IsRunning = true;
+                item.Title = ToolSummaryFormatter.FormatHeader(toolName, item.SummaryArg, ToolExecutionPhase.Planned);
                 item.Key = toolId;
                 if (!string.IsNullOrWhiteSpace(toolId))
                 {
@@ -988,8 +1052,19 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 break;
             }
             case "toolcall_delta":
-                GetOrCreateStreamItem(contentIndex, ChatItemKind.Tool).Append(ReadString(deltaEvent, "delta"));
+            {
+                var item = GetOrCreateStreamItem(contentIndex, ChatItemKind.Tool);
+                item.Append(ReadString(deltaEvent, "delta"));
+                if (string.IsNullOrEmpty(item.SummaryArg))
+                {
+                    var summaryArg = ToolSummaryFormatter.ExtractSummaryArg(item.Text);
+                    if (!string.IsNullOrEmpty(summaryArg))
+                    {
+                        item.SummaryArg = summaryArg;
+                    }
+                }
                 break;
+            }
         }
     }
 
@@ -1010,6 +1085,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         if (stopReason == "error")
         {
             CompleteStreamItems();
+            ClearRunningTools();
             var errorMessage = ReadString(message, "errorMessage");
             Messages.Add(new ChatItemViewModel(
                 ChatItemKind.Error,
@@ -1019,6 +1095,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
         if (stopReason == "aborted")
         {
+            ClearRunningTools();
             Messages.Add(new ChatItemViewModel(ChatItemKind.System, "已停止生成。"));
         }
 
@@ -1045,11 +1122,27 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 var item = GetOrCreateStreamItem(nIndex, ChatItemKind.Tool);
                 var name = ReadString(part, "name");
                 var id = ReadString(part, "id");
-                item.Title = $"工具：{name}";
+                var argumentsText = part.TryGetProperty("arguments", out var arguments) ? arguments.ToString() : string.Empty;
+                if (string.IsNullOrEmpty(item.SummaryArg))
+                {
+                    var summaryArg = ToolSummaryFormatter.ExtractSummaryArg(argumentsText);
+                    if (!string.IsNullOrEmpty(summaryArg))
+                    {
+                        item.SummaryArg = summaryArg;
+                    }
+                }
+
                 item.Key = id;
                 if (!item.IsCompleted)
                 {
-                    item.Text = part.TryGetProperty("arguments", out var arguments) ? arguments.ToString() : string.Empty;
+                    item.Text = argumentsText;
+                    item.IsRunning = true;
+                    item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Planned);
+                }
+                else
+                {
+                    item.IsRunning = false;
+                    item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Completed, item.IsError);
                 }
                 if (!string.IsNullOrWhiteSpace(id))
                 {
@@ -1069,19 +1162,36 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         var name = ReadString(payload, "toolName");
         if (!_toolItems.TryGetValue(id, out var item))
         {
-            item = new ChatItemViewModel(ChatItemKind.Tool, string.Empty) { Key = id, IsStreaming = true };
+            item = new ChatItemViewModel(ChatItemKind.Tool, string.Empty) { Key = id, IsStreaming = true, IsRunning = true };
             _toolItems[id] = item;
             Messages.Add(item);
         }
 
-        item.Title = eventType == "tool_execution_end" ? $"工具完成：{name}" : $"正在执行：{name}";
-        if (eventType == "tool_execution_start" && payload.TryGetProperty("args", out var args))
+        if (eventType == "tool_execution_start")
         {
-            item.Text = args.ToString();
+            if (payload.TryGetProperty("args", out var args))
+            {
+                item.Text = args.ToString();
+                var summaryArg = ToolSummaryFormatter.ExtractSummaryArg(item.Text);
+                if (!string.IsNullOrEmpty(summaryArg))
+                {
+                    item.SummaryArg = summaryArg;
+                }
+            }
+
+            item.IsRunning = true;
+            item.IsCompleted = false;
+            item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Running);
         }
-        else if (eventType == "tool_execution_update" && payload.TryGetProperty("partialResult", out var partialResult))
+        else if (eventType == "tool_execution_update")
         {
-            item.Text = ReadResultText(partialResult);
+            if (payload.TryGetProperty("partialResult", out var partialResult))
+            {
+                item.Text = ReadResultText(partialResult);
+            }
+
+            item.IsRunning = true;
+            item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Running);
         }
         else if (eventType == "tool_execution_end")
         {
@@ -1089,6 +1199,8 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             item.IsError = payload.TryGetProperty("isError", out var isError) && isError.ValueKind == JsonValueKind.True;
             item.IsCompleted = true;
             item.IsStreaming = false;
+            item.IsRunning = false;
+            item.Title = ToolSummaryFormatter.FormatHeader(name, item.SummaryArg, ToolExecutionPhase.Completed, item.IsError);
         }
     }
 
@@ -1113,6 +1225,15 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         }
     }
 
+    private void ClearRunningTools()
+    {
+        foreach (var toolItem in _toolItems.Values)
+        {
+            toolItem.IsRunning = false;
+            toolItem.IsStreaming = false;
+        }
+    }
+
     private void CompleteActiveTurn()
     {
         if (!_hasActiveTurn)
@@ -1121,6 +1242,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         }
 
         _turnTimer.Stop();
+        ClearRunningTools();
         var metrics = new TurnMetrics(_activeTurnUsage, _turnTimer.Elapsed);
         Messages.Add(new ChatItemViewModel(ChatItemKind.Metrics, metrics.ToDisplayText()));
         TotalUsage += _activeTurnUsage;
@@ -1151,6 +1273,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
         {
             if (_disposed || !ReferenceEquals(sender, _rpcClient)) return;
             ClearPendingQueue();
+            ClearRunningTools();
             State = ChatSessionState.Faulted;
             StatusText = $"pi RPC 进程已退出，退出码：{exitCode}。";
             Messages.Add(new ChatItemViewModel(ChatItemKind.Error, StatusText));

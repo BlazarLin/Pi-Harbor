@@ -15,6 +15,9 @@ public static class PiProcessLocator
     /// <summary>测试钩子：替换 Unix 固定候选目录，null 表示使用默认列表。</summary>
     internal static string[]? UnixFallbackDirectoryOverride { get; set; }
 
+    /// <summary>测试钩子：替换 Unix 下 pi --version 的输出探测，null 表示启动真实子进程。</summary>
+    internal static Func<string, string?>? UnixVersionOutputOverride { get; set; }
+
     private static bool UseUnix => ForceUnixMode || !OperatingSystem.IsWindows();
 
     public static PiLaunchResult Find()
@@ -114,6 +117,11 @@ public static class PiProcessLocator
             return false;
         }
 
+        if (UnixVersionOutputOverride is not null)
+        {
+            return ProbePiVersion(path);
+        }
+
         lock (ValidationLock)
         {
             if (ValidationCache.TryGetValue(path, out var cached) &&
@@ -134,6 +142,11 @@ public static class PiProcessLocator
 
     private static bool ProbePiVersion(string path)
     {
+        if (UnixVersionOutputOverride is { } probe)
+        {
+            return IsValidPiVersionOutput(probe(path));
+        }
+
         try
         {
             using var process = Process.Start(new ProcessStartInfo
@@ -167,14 +180,25 @@ public static class PiProcessLocator
                 return false;
             }
 
-            // Pi 编码代理输出裸版本号（如 1.6.0）；GNU pi 输出 "pi (CLN 1.3.7)"。
-            var firstLine = output.Split('\n', 2, StringSplitOptions.TrimEntries)[0];
-            return Version.TryParse(firstLine, out _);
+            return IsValidPiVersionOutput(output);
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {
             return false;
         }
+    }
+
+    internal static bool IsValidPiVersionOutput(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return false;
+        }
+
+        // Pi 编码代理输出裸版本号（如 1.6.0）；GNU pi 输出 "pi (CLN 1.3.7)"。
+        var normalized = output.Replace("\r\n", "\n", StringComparison.Ordinal).TrimStart('\r', '\n');
+        var firstLine = normalized.Split('\n', 2, StringSplitOptions.TrimEntries)[0];
+        return Version.TryParse(firstLine, out _);
     }
 
     public static ProcessStartInfo CreateStartInfo(string piCommandPath, PiStartOptions options)

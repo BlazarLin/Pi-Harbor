@@ -1,6 +1,7 @@
 // Created: 2026-09-06
 // Purpose: Expose synchronous and asynchronous view-model operations to WPF.
 
+using System.Diagnostics;
 using System.Windows.Input;
 
 namespace PIHarness.App.ViewModels;
@@ -16,7 +17,10 @@ public sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) 
     public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }
 
-public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null) : ICommand
+public sealed class AsyncRelayCommand(
+    Func<Task> execute,
+    Func<bool>? canExecute = null,
+    Action<Exception>? onError = null) : ICommand
 {
     private bool _isExecuting;
 
@@ -36,6 +40,20 @@ public sealed class AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute
         try
         {
             await execute().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (onError is not null)
+            {
+                onError(exception);
+            }
+            else
+            {
+                Debug.WriteLine(exception);
+            }
         }
         finally
         {

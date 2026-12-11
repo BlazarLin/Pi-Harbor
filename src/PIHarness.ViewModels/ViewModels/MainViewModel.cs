@@ -113,6 +113,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public bool CanChangeModel => Active.CanChangeModel;
     public bool IsStreaming => Active.IsStreaming;
     public bool CanReconnect => Active.CanReconnect;
+    public bool CanReload => Active.CanReload;
+    public bool IsBusy => Active.IsBusy;
+    public string PendingCountText => Active.PendingCountText;
     public string EmptyConversationText => Active.EmptyConversationText;
     public string MessageCountText => Active.MessageCountText;
     public bool HasNoMessages => Active.HasNoMessages;
@@ -259,7 +262,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         nameof(Messages), nameof(DisplayMessages), nameof(Attachments), nameof(FileReferences), nameof(SlashCommands), nameof(Models), nameof(CommandLoadStatus),
         nameof(InputText), nameof(CurrentTitle), nameof(CurrentCwd), nameof(ModelText), nameof(SelectedModel),
         nameof(StatusText), nameof(CanEditComposer), nameof(SelectedSessionPath), nameof(State), nameof(CanSend), nameof(CanSwitchSession),
-        nameof(CanChangeModel), nameof(IsStreaming), nameof(CanReconnect), nameof(EmptyConversationText),
+        nameof(CanChangeModel), nameof(IsStreaming), nameof(CanReconnect), nameof(CanReload), nameof(IsBusy), nameof(PendingCountText), nameof(EmptyConversationText),
         nameof(MessageCountText), nameof(HasNoMessages), nameof(TotalTokensText), nameof(IsLoadingHistory),
         nameof(SendCommand), nameof(StopCommand), nameof(ReconnectCommand), nameof(ReloadCommand),
     ];
@@ -644,9 +647,11 @@ public sealed class ChatItemViewModel : ObservableObject
     private string _text;
     private string _title = string.Empty;
     private string _key = string.Empty;
+    private string? _summaryArg;
     private bool _isError;
     private bool _isCompleted;
     private bool _isStreaming;
+    private bool _isRunning;
     private bool _isExpanded;
     private bool _isHighlighted;
 
@@ -677,6 +682,12 @@ public sealed class ChatItemViewModel : ObservableObject
         set => SetProperty(ref _key, value);
     }
 
+    public string? SummaryArg
+    {
+        get => _summaryArg;
+        set => SetProperty(ref _summaryArg, value);
+    }
+
     public bool IsError
     {
         get => _isError;
@@ -693,6 +704,12 @@ public sealed class ChatItemViewModel : ObservableObject
     {
         get => _isStreaming;
         set => SetProperty(ref _isStreaming, value);
+    }
+
+    public bool IsRunning
+    {
+        get => _isRunning;
+        set => SetProperty(ref _isRunning, value);
     }
 
     public bool IsExpanded

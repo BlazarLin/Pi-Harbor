@@ -21,18 +21,28 @@ internal static class UnixLaunchTests
             var cwd = Path.Combine(directory.Path, "project");
             Directory.CreateDirectory(cwd);
             var binDir = Path.Combine(directory.Path, "bin");
+            var laterDir = Path.Combine(directory.Path, "later-bin");
             Directory.CreateDirectory(binDir);
+            Directory.CreateDirectory(laterDir);
             var piCommand = Path.Combine(binDir, "pi");
+            var laterPiCommand = Path.Combine(laterDir, "pi");
             File.WriteAllText(piCommand, "#!/bin/sh\necho 1.9.0\nexit 0\n");
+            File.WriteAllText(laterPiCommand, "#!/bin/sh\necho 2.0.0\nexit 0\n");
             MakeExecutable(piCommand);
+            MakeExecutable(laterPiCommand);
 
-            // 替换 PATH 整个内容：机器上真实安装的 pi 不能影响本用例。
-            Environment.SetEnvironmentVariable("PATH", binDir);
+            PiProcessLocator.UnixVersionOutputOverride = path =>
+                string.Equals(path, piCommand, StringComparison.Ordinal) ? "1.9.0\r\n" :
+                string.Equals(path, laterPiCommand, StringComparison.Ordinal) ? "2.0.0\n" :
+                null;
+
+            // 替换 PATH 整个内容：机器上真实安装的 pi 不能影响本用例，同时验证 PATH 前序优先。
+            Environment.SetEnvironmentVariable("PATH", binDir + Path.PathSeparator + laterDir);
             try
             {
                 var located = PiProcessLocator.Find();
                 AssertEx.True(located.Found, "应通过 PATH 找到 pi");
-                AssertEx.Equal(piCommand, located.PiCommandPath, "定位结果必须指向 PATH 中的 pi");
+                AssertEx.Equal(piCommand, located.PiCommandPath, "定位结果必须优先指向 PATH 靠前的 pi");
                 AssertEx.True(located.ErrorMessage is null, "成功定位不得携带错误信息");
 
                 var startInfo = PiProcessLocator.CreateStartInfo(
@@ -53,6 +63,7 @@ internal static class UnixLaunchTests
         }
         finally
         {
+            PiProcessLocator.UnixVersionOutputOverride = null;
             PiProcessLocator.UnixFallbackDirectoryOverride = null;
             PiProcessLocator.ForceUnixMode = false;
         }
@@ -107,6 +118,11 @@ internal static class UnixLaunchTests
             MakeExecutable(foreignPi);
             MakeExecutable(agentPi);
 
+            PiProcessLocator.UnixVersionOutputOverride = path =>
+                string.Equals(path, foreignPi, StringComparison.Ordinal) ? "pi (CLN 1.3.7)\n" :
+                string.Equals(path, agentPi, StringComparison.Ordinal) ? "1.6.0\n" :
+                null;
+
             Environment.SetEnvironmentVariable("PATH", foreignDir + Path.PathSeparator + agentDir);
             try
             {
@@ -125,8 +141,50 @@ internal static class UnixLaunchTests
         }
         finally
         {
+            PiProcessLocator.UnixVersionOutputOverride = null;
             PiProcessLocator.UnixFallbackDirectoryOverride = null;
             PiProcessLocator.ForceUnixMode = false;
+        }
+    }
+
+    [PlatformOnly("linux")]
+    [TestCase("TEST-51D", "Linux 下不设版本探针覆写时直接执行脚本验证 --version")]
+    public static void LinuxProbesRealShellScriptsWithoutOverride()
+    {
+        PiProcessLocator.UnixVersionOutputOverride = null;
+        PiProcessLocator.UnixFallbackDirectoryOverride = [];
+        try
+        {
+            var previousPath = Environment.GetEnvironmentVariable("PATH");
+            using var directory = new TemporaryDirectory();
+            var foreignDir = Path.Combine(directory.Path, "usr-bin");
+            var agentDir = Path.Combine(directory.Path, "npm-bin");
+            Directory.CreateDirectory(foreignDir);
+            Directory.CreateDirectory(agentDir);
+            var foreignPi = Path.Combine(foreignDir, "pi");
+            var agentPi = Path.Combine(agentDir, "pi");
+            File.WriteAllText(foreignPi, "#!/bin/sh\necho 'pi (CLN 1.3.7)'\nexit 0\n");
+            File.WriteAllText(agentPi, "#!/bin/sh\necho 1.9.0\nexit 0\n");
+            MakeExecutable(foreignPi);
+            MakeExecutable(agentPi);
+
+            Environment.SetEnvironmentVariable("PATH", foreignDir + Path.PathSeparator + agentDir);
+            try
+            {
+                var located = PiProcessLocator.Find();
+                AssertEx.True(located.Found, "Linux 真实子进程探测应跳过 GNU pi 并找到真正的 pi");
+                AssertEx.Equal(agentPi, located.PiCommandPath, "Linux 真实探测结果必须指向有效的可执行脚本");
+                AssertEx.True(located.ErrorMessage is null, "真实探测成功不应包含错误信息");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PATH", previousPath);
+            }
+        }
+        finally
+        {
+            PiProcessLocator.UnixVersionOutputOverride = null;
+            PiProcessLocator.UnixFallbackDirectoryOverride = null;
         }
     }
 
