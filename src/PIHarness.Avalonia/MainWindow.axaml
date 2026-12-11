@@ -31,7 +31,8 @@
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
-                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                                     BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
                         <ItemsControl ItemsSource="{Binding Images}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -57,9 +58,15 @@
                         Padding="14,8" ContextMenu="{StaticResource QueuedMessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
-                        <TextBlock Text="⏳ 排队中 · 当前回答结束后自动发送（右键可撤回）"
-                                   Foreground="{DynamicResource AccentBrush}" FontSize="11" Margin="0,0,0,4" />
-                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Classes="flat" Content="撤回" Padding="7,1" FontSize="11"
+                                    Tag="{Binding}" Click="OnRevokeQueuedButtonClick"
+                                    ToolTip.Tip="撤回这条排队消息" />
+                            <TextBlock Text="⏳ 排队中 · 当前回答结束后自动发送"
+                                       Foreground="{DynamicResource AccentBrush}" FontSize="11" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                                     BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
                         <ItemsControl ItemsSource="{Binding Images}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -84,7 +91,20 @@
                 <Border MaxWidth="880" HorizontalAlignment="Left" Classes="msg-assistant" CornerRadius="6" Padding="2"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                    <StackPanel>
+                        <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                                     BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,4,2,0">
+                            <Button Classes="flat" Content="复制" Padding="7,2" FontSize="11"
+                                    Foreground="{DynamicResource MutedTextBrush}"
+                                    Tag="{Binding}" Click="OnCopyMessageButtonClick"
+                                    ToolTip.Tip="复制整条助手回复" />
+                            <Button Classes="flat" Content="引用" Padding="7,2" FontSize="11"
+                                    Foreground="{DynamicResource MutedTextBrush}"
+                                    Tag="{Binding}" Click="OnQuoteMessageButtonClick"
+                                    ToolTip.Tip="引用到输入框" />
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
             </Grid>
         </DataTemplate>
@@ -93,7 +113,8 @@
             <Border Margin="18,5,70,5" Classes="msg-system"
                     CornerRadius="6" Padding="10,7" ContextMenu="{StaticResource MessageContextMenu}"
                     Classes.highlighted="{Binding IsHighlighted}">
-                <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                             BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
             </Border>
         </DataTemplate>
 
@@ -118,7 +139,8 @@
                 <Border Classes="msg-thinking" Margin="0,6,0,0" Padding="10,4" CornerRadius="6"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                                 BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
                 </Border>
             </Expander>
         </DataTemplate>
@@ -144,7 +166,8 @@
                         Margin="0,6,0,0" Padding="10,7" ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.tool-error="{Binding IsError}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}" />
+                    <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
+                                                 BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
                 </Border>
             </Expander>
         </DataTemplate>
@@ -601,44 +624,133 @@
             </Grid>
 
             <!-- Composer -->
-            <Border Grid.Row="4" Margin="18,10,18,18" Background="{DynamicResource PanelBrush}"
+            <Border x:Name="ComposerBorder" Grid.Row="4" Margin="18,10,18,18" Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,8">
                 <StackPanel>
-                    <ItemsControl ItemsSource="{Binding Attachments}" IsEnabled="{Binding CanEditComposer}">
+                    <Border x:Name="CompletionPanel" IsVisible="False"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                            Padding="0,0,0,8" Margin="0,0,0,5">
+                        <StackPanel>
+                            <TextBlock x:Name="CompletionHint" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12" Margin="4,2,4,5" TextWrapping="Wrap" />
+                            <ListBox x:Name="CompletionList" MaxHeight="280" Background="Transparent" BorderThickness="0"
+                                     Foreground="{DynamicResource PrimaryTextBrush}" Focusable="False"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     PointerReleased="OnCompletionListPointerReleased">
+                                <ListBox.ItemContainerTheme>
+                                    <ControlTheme TargetType="ListBoxItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Focusable" Value="False" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="Background" Value="Transparent" />
+                                        <Setter Property="Template">
+                                            <ControlTemplate>
+                                                <Border Name="Row" Padding="7,5" CornerRadius="5"
+                                                        Background="{TemplateBinding Background}">
+                                                    <ContentPresenter Content="{TemplateBinding Content}"
+                                                                      ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Setter>
+                                        <Style Selector="^:pointerover /template/ Border#Row">
+                                            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                                        </Style>
+                                        <Style Selector="^:selected /template/ Border#Row">
+                                            <Setter Property="Background" Value="{DynamicResource SelectedBrush}" />
+                                        </Style>
+                                    </ControlTheme>
+                                </ListBox.ItemContainerTheme>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                                <Border Grid.Column="0" Background="{DynamicResource CurrentSessionBrush}"
+                                                        CornerRadius="4" Padding="5,1" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsFile}">
+                                                    <TextBlock Text="文件" FontSize="10" Foreground="{DynamicResource PrimaryTextBrush}" />
+                                                </Border>
+                                                <Border Grid.Column="0" Background="{DynamicResource SelectedBrush}"
+                                                        CornerRadius="4" Padding="5,1" VerticalAlignment="Center"
+                                                        IsVisible="{Binding IsFile, Converter={StaticResource InverseBool}}">
+                                                    <TextBlock Text="命令" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Description}"
+                                                       Foreground="{DynamicResource SecondaryTextBrush}"
+                                                       FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl x:Name="FileReferencesList" ItemsSource="{Binding FileReferences}" IsEnabled="{Binding CanEditComposer}">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5"
-                                        Margin="0,0,8,8" Padding="4">
-                                    <StackPanel Width="115">
-                                        <Button Classes="flat" Padding="0" Tag="{Binding}" Click="OnPreviewImageClick">
-                                            <Image Source="{Binding Data, Converter={StaticResource BytesToBitmap}}"
-                                                   Width="110" Height="64" Stretch="Uniform" />
-                                        </Button>
-                                        <DockPanel Margin="0,3,0,0">
-                                            <Button DockPanel.Dock="Right" Content="×" Classes="flat" Padding="5,0"
-                                                    Tag="{Binding}" Click="OnRemoveImageClick" />
-                                            <TextBlock Text="{Binding Name}" Foreground="{DynamicResource SecondaryTextBrush}"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11" />
-                                        </DockPanel>
+                                <Border Background="{DynamicResource CurrentSessionBrush}" CornerRadius="7"
+                                        Margin="0,0,6,6" Padding="7,3" ToolTip.Tip="{Binding OriginalText}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Token}" FontSize="11"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" MaxWidth="220"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Button Content="×" Tag="{Binding}" Click="OnRemoveFileReferenceClick"
+                                                Classes="flat" Padding="6,0" ToolTip.Tip="移除文件引用" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding Attachments}" IsEnabled="{Binding CanEditComposer}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5"
+                                            Margin="0,0,8,8" Padding="4">
+                                        <StackPanel Width="115">
+                                            <Button Classes="flat" Padding="0" Tag="{Binding}" Click="OnPreviewImageClick"
+                                                    ToolTip.Tip="{Binding Detail}">
+                                                <Image Source="{Binding Data, Converter={StaticResource BytesToBitmap}}"
+                                                       Width="110" Height="64" Stretch="Uniform" />
+                                            </Button>
+                                            <DockPanel Margin="0,3,0,0">
+                                                <Button DockPanel.Dock="Right" Content="×" Classes="flat" Padding="5,0"
+                                                        Tag="{Binding}" Click="OnRemoveImageClick"
+                                                        ToolTip.Tip="移除图片" AutomationProperties.Name="移除图片" />
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11"
+                                                           ToolTip.Tip="{Binding Detail}" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="PromptBox" Classes="composer" Text="{Binding InputText, Mode=TwoWay}" PlaceholderText="输入消息，@ 引用文件，/ 选择命令或 skill"
+                        <TextBox x:Name="PromptBox" Classes="composer" Text="{Binding InputText, Mode=TwoWay}"
+                                 PlaceholderText="输入消息，@ 引用文件，/ 选择命令或 skill"
+                                 IsEnabled="{Binding CanEditComposer}"
+                                 AutomationProperties.Name="对话输入框"
                                  AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="170"
                                  Background="Transparent"
                                  Foreground="{DynamicResource PrimaryTextBrush}" BorderThickness="0" Padding="3,5"
-                                 FontSize="14" KeyDown="OnPromptBoxKeyDown" />
+                                 FontSize="14" />
                         <Button Grid.Column="1" Classes="flat" Content="停止" Command="{Binding StopCommand}" Margin="6,1"
                                 VerticalAlignment="Bottom" IsVisible="{Binding IsStreaming}" />
                         <Button Grid.Column="2" Classes="flat" Content="发送" Background="{DynamicResource AccentBrush}"
@@ -648,7 +760,8 @@
                         <Button DockPanel.Dock="Left" Classes="flat" Content="重新连接" Command="{Binding ReconnectCommand}"
                                 IsVisible="{Binding CanReconnect}" Padding="5,2" Margin="0,0,8,0" />
                         <Button DockPanel.Dock="Left" Classes="flat" Content="＋ 图片" Click="OnAttachImageClick"
-                                IsEnabled="{Binding CanEditComposer}" Padding="5,2" />
+                                IsEnabled="{Binding CanEditComposer}" Padding="5,2"
+                                ToolTip.Tip="添加图片，也可 Ctrl+V 粘贴；最多 4 张，每张 10 MB" />
                         <TextBlock Text="Enter 换行 · Ctrl+Enter 发送 · Ctrl+V 粘贴图片" Foreground="{DynamicResource MutedTextBrush}"
                                    FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </DockPanel>

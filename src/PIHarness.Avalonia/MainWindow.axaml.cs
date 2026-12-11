@@ -11,9 +11,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using Bitmap = Avalonia.Media.Imaging.Bitmap;
 using PIHarness.App.Presentation;
 using PIHarness.App.ViewModels;
 using PIHarness.Avalonia.Presentation;
@@ -64,6 +62,8 @@ public partial class MainWindow : Window
         UpdateWindowTitle();
         Presentation.MessageTemplateSelector.WindowResources = this.Resources;
         InitializeConversationSurface();
+        InitializeComposer();
+        AddHandler(InputElement.KeyDownEvent, OnWindowPreviewKeyDown, RoutingStrategies.Tunnel);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ConversationAttention += OnConversationAttention;
         Activated += (_, _) =>
@@ -89,12 +89,178 @@ public partial class MainWindow : Window
         _spinnerTimer.Start();
     }
 
-    private void OnWindowKeyDown(object? sender, KeyEventArgs args)
+    private void OnWindowPreviewKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Tab &&
+            (args.KeyModifiers == KeyModifiers.Control || args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)))
+        {
+            if (CycleOpenConversationTab(args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1))
+            {
+                args.Handled = true;
+            }
+        }
+    }
+
+    private async void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
         if (args.Key == Key.F && args.KeyModifiers == KeyModifiers.Control)
         {
             OpenFindBar();
             args.Handled = true;
+        }
+        else if (args.Key == Key.F && args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            GlobalSearchBox.Focus();
+            GlobalSearchBox.SelectAll();
+            args.Handled = true;
+        }
+        else if (args.Key == Key.N && args.KeyModifiers == KeyModifiers.Control)
+        {
+            if (_viewModel.CanSwitchSession)
+            {
+                args.Handled = true;
+                await CreateDefaultSessionFromShortcutAsync();
+            }
+        }
+        else if (args.Key == Key.W && args.KeyModifiers == KeyModifiers.Control)
+        {
+            if (_viewModel.OpenConversations.Contains(_viewModel.Active) && !_viewModel.Active.IsBusy)
+            {
+                args.Handled = true;
+                await CloseActiveConversationFromShortcutAsync();
+            }
+        }
+        else if (args.Key == Key.OemComma && args.KeyModifiers == KeyModifiers.Control)
+        {
+            args.Handled = true;
+            await OpenSettingsFromShortcutAsync();
+        }
+        else if (args.Key == Key.F2 && args.KeyModifiers == KeyModifiers.None)
+        {
+            if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not TextBox &&
+                _viewModel.SelectedSessionPath is not null)
+            {
+                args.Handled = true;
+                await RenameActiveSessionFromShortcutAsync();
+            }
+        }
+        else if (args.Key == Key.Tab &&
+                 (args.KeyModifiers == KeyModifiers.Control || args.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)))
+        {
+            if (CycleOpenConversationTab(args.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1))
+            {
+                args.Handled = true;
+            }
+        }
+        else if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
+        {
+            if (CompletionPanel.IsVisible)
+            {
+                CloseCompletion();
+                args.Handled = true;
+            }
+            else if (FindPanel.IsVisible)
+            {
+                CloseFindBar();
+                args.Handled = true;
+            }
+            else if (_viewModel.IsOverviewVisible && _viewModel.HasOpenConversations)
+            {
+                _viewModel.IsOverviewVisible = false;
+                _viewModel.MarkActiveRead();
+                PromptBox.Focus();
+                args.Handled = true;
+            }
+        }
+    }
+
+    private bool CycleOpenConversationTab(int delta)
+    {
+        if (_viewModel.OpenConversations.Count <= 1)
+        {
+            return false;
+        }
+
+        var currentIndex = _viewModel.OpenConversations.IndexOf(_viewModel.Active);
+        var nextIndex = currentIndex < 0
+            ? 0
+            : (currentIndex + delta + _viewModel.OpenConversations.Count) % _viewModel.OpenConversations.Count;
+        _viewModel.ActivateConversation(_viewModel.OpenConversations[nextIndex]);
+        PromptBox.Focus();
+        return true;
+    }
+
+    private async Task CreateDefaultSessionFromShortcutAsync()
+    {
+        try
+        {
+            await _viewModel.CreateDefaultSessionAsync();
+            PromptBox.Focus();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            _viewModel.ReportRecoverableError($"创建默认工作目录失败：{error.Message}");
+        }
+    }
+
+    private async Task CloseActiveConversationFromShortcutAsync()
+    {
+        try
+        {
+            await _viewModel.CloseConversationAsync(_viewModel.Active);
+            PromptBox.Focus();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            _viewModel.ReportRecoverableError($"关闭会话失败：{error.Message}");
+        }
+    }
+
+    private async Task OpenSettingsFromShortcutAsync()
+    {
+        try
+        {
+            await OpenSettingsDialogAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            _viewModel.ReportRecoverableError($"打开设置失败：{error.Message}");
+        }
+    }
+
+    private async Task RenameActiveSessionFromShortcutAsync()
+    {
+        if (_viewModel.SelectedSessionPath is not { } selectedPath)
+        {
+            return;
+        }
+
+        var session = _viewModel.Projects
+            .SelectMany(project => project.Sessions)
+            .FirstOrDefault(item => string.Equals(
+                Path.GetFullPath(item.SessionPath),
+                Path.GetFullPath(selectedPath),
+                StringComparison.OrdinalIgnoreCase))?.Session
+            ?? new SessionSummary(
+                selectedPath,
+                _viewModel.CurrentCwd,
+                _viewModel.CurrentTitle,
+                _viewModel.Active.LastActivityAt,
+                _viewModel.Active.LastActivityAt);
+
+        var dialog = new RenameDialogWindow(session.Title);
+        if (await dialog.ShowDialog<bool?>(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await _viewModel.RenameSessionAsync(session, dialog.NewName);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or ObjectDisposedException)
+        {
+            _viewModel.ReportRecoverableError($"重命名失败：{error.Message}");
         }
     }
 
@@ -392,189 +558,50 @@ public partial class MainWindow : Window
         #pragma warning restore CS0618
     }
 
-    // ---- Image attachments & composer ----
+    // ---- Inline message actions ----
 
-    private async void OnPreviewImageClick(object? sender, RoutedEventArgs args)
+    private async void OnCopyMessageButtonClick(object? sender, RoutedEventArgs args)
     {
-        if (sender is not Button { Tag: ImageAttachmentViewModel image })
+        if (sender is not Button { Tag: ChatItemViewModel item } button)
         {
             return;
         }
 
-        try
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
         {
-            var preview = AvaloniaImageConversion.OpenPreview(image);
-            var window = new Window
-            {
-                Title = image.Detail,
-                Width = 900,
-                Height = 650,
-                Background = global::Avalonia.Media.Brushes.Black,
-                Content = new Image { Source = preview, Stretch = Stretch.Uniform, Margin = new Thickness(12) },
-            };
-            window.KeyDown += (_, key) => { if (key.Key == Key.Escape) window.Close(); };
-            await window.ShowDialog(this);
+            var transfer = new DataTransfer();
+            transfer.Add(DataTransferItem.CreateText(item.Text));
+            await clipboard.SetDataAsync(transfer);
         }
-        catch (Exception error) when (error is ArgumentException or IOException)
-        {
-            _viewModel.ReportRecoverableError($"打开图片预览失败：{error.Message}");
-        }
+
+        _viewModel.ReportRecoverableError("已复制该条消息全文。");
+        button.Content = "已复制";
+        await Task.Delay(1500);
+        button.Content = "复制";
     }
 
-    private void OnRemoveImageClick(object? sender, RoutedEventArgs args)
+    private void OnQuoteMessageButtonClick(object? sender, RoutedEventArgs args)
     {
-        if (_viewModel.CanEditComposer && sender is Button { Tag: ImageAttachmentViewModel image })
+        if (sender is not Button { Tag: ChatItemViewModel item })
         {
-            _viewModel.Attachments.Remove(image);
+            return;
         }
 
+        var quoted = string.Join("\n", item.Text.Split('\n').Select(line => "> " + line)) + "\n\n";
+        _viewModel.InputText = string.IsNullOrWhiteSpace(_viewModel.InputText)
+            ? quoted
+            : quoted + _viewModel.InputText;
         PromptBox.Focus();
+        PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
     }
 
-    private async void OnAttachImageClick(object? sender, RoutedEventArgs args)
+    private void OnRevokeQueuedButtonClick(object? sender, RoutedEventArgs args)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        if (sender is Button { Tag: ChatItemViewModel item })
         {
-            Title = "添加图片",
-            AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("图片")
-            {
-                Patterns = ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.gif", "*.tif", "*.tiff"],
-            }],
-        });
-
-        foreach (var file in files)
-        {
-            try
-            {
-                await using var stream = await file.OpenReadAsync();
-                using var memory = new MemoryStream();
-                await stream.CopyToAsync(memory);
-                using var bitmap = new Bitmap(memory);
-                using var scaled = ScaleBitmap(bitmap, 1600);
-                using var encoded = new MemoryStream();
-                #pragma warning disable CS0618
-                scaled.Save(encoded);
-                #pragma warning restore CS0618
-                _viewModel.AddAttachment(ImageAttachmentViewModel.FromPngBytes(encoded.ToArray(), file.Name));
-            }
-            catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException)
-            {
-                _viewModel.ReportRecoverableError($"无法添加 {file.Name}：{error.Message}");
-            }
+            _viewModel.RevokeQueuedMessage(item);
         }
-
-        PromptBox.Focus();
-    }
-
-    private static Bitmap ScaleBitmap(Bitmap bitmap, int maxWidth)
-    {
-        if (bitmap.PixelSize.Width <= maxWidth)
-        {
-            return bitmap;
-        }
-
-        var height = (int)((double)bitmap.PixelSize.Height / bitmap.PixelSize.Width * maxWidth);
-        var scaled = bitmap.CreateScaledBitmap(new global::Avalonia.PixelSize(maxWidth, Math.Max(1, height)));
-        return scaled;
-    }
-
-    private async void OnPromptBoxKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Enter && args.KeyModifiers.HasFlag(KeyModifiers.Control))
-        {
-            args.Handled = true;
-            await _viewModel.SendAsync();
-        }
-        else if (args.Key == Key.V && args.KeyModifiers == KeyModifiers.Control)
-        {
-            args.Handled = await TryPasteImageFromClipboardAsync();
-        }
-    }
-
-    private async Task<bool> TryPasteImageFromClipboardAsync()
-    {
-        if (!_viewModel.CanEditComposer)
-        {
-            return false;
-        }
-
-        try
-        {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is null)
-            {
-                return false;
-            }
-
-            using var data = await clipboard.TryGetDataAsync();
-            if (data is null)
-            {
-                return false;
-            }
-
-            // Text wins so regular copy/paste keeps its default behavior.
-            if (data.Contains(DataFormat.Text) && await data.TryGetValueAsync(DataFormat.Text) is { } text && text.Length > 0)
-            {
-                return false;
-            }
-
-            if (data.Contains(DataFormat.File))
-            {
-                var count = 0;
-                foreach (var entry in data.Items)
-                {
-                    if (!entry.Formats.Contains(DataFormat.File))
-                    {
-                        continue;
-                    }
-
-                    if (await entry.TryGetValueAsync(DataFormat.File) is not IStorageItem item ||
-                        item.TryGetLocalPath() is not { } path ||
-                        Path.GetExtension(path) is not (".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".tif" or ".tiff"))
-                    {
-                        continue;
-                    }
-
-                    count++;
-                    await using var stream = File.OpenRead(path);
-                    using var bitmap = new Bitmap(stream);
-                    using var scaled = ScaleBitmap(bitmap, 1600);
-                    using var encoded = new MemoryStream();
-                    #pragma warning disable CS0618
-                    scaled.Save(encoded);
-                    #pragma warning restore CS0618
-                    _viewModel.AddAttachment(ImageAttachmentViewModel.FromPngBytes(encoded.ToArray(), Path.GetFileName(path)));
-                }
-
-                return count > 0;
-            }
-
-            // Screenshots arrive as a platform bitmap or raw PNG bytes.
-            if (data.Contains(DataFormat.Bitmap) && await data.TryGetValueAsync(DataFormat.Bitmap) is { } clipBitmap)
-            {
-                using var encoded = new MemoryStream();
-                #pragma warning disable CS0618
-                clipBitmap.Save(encoded);
-                #pragma warning restore CS0618
-                _viewModel.AddAttachment(ImageAttachmentViewModel.FromPngBytes(encoded.ToArray(), $"粘贴图片 {_viewModel.Attachments.Count + 1}.png"));
-                return true;
-            }
-
-            var pngFormat = DataFormat.CreateBytesPlatformFormat("PNG");
-            if (data.Contains(pngFormat) && await data.TryGetValueAsync(pngFormat) is { } pngBytes)
-            {
-                _viewModel.AddAttachment(ImageAttachmentViewModel.FromPngBytes(pngBytes, $"粘贴图片 {_viewModel.Attachments.Count + 1}.png"));
-                return true;
-            }
-        }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException)
-        {
-            _viewModel.ReportRecoverableError($"粘贴图片失败：{error.Message}");
-            return true;
-        }
-
-        return false;
     }
 
     protected override async void OnClosing(WindowClosingEventArgs args)
@@ -644,6 +671,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs args)
     {
+        DisposeComposer();
         ReleaseTray();
         _hotkey?.Dispose();
         _hotkey = null;

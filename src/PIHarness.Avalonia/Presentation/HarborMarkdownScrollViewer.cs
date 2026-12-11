@@ -1,13 +1,34 @@
 // Created: 2026-09-12
 // Purpose: Markdown viewer that ships the Pi Harbor dark markdown style instead of the
-//          auto-selected FluentTheme style (whose table/code colors are too light), and
-//          throttles streaming markdown updates via MarkdownStreamThrottle.
+//          auto-selected FluentTheme style (whose table/code colors are too light),
+//          throttles streaming markdown updates via MarkdownStreamThrottle, sanitizes
+//          markdown images (preventing silent remote fetches / UNC access), provides a
+//          safe local image preview strip with zoom modal, and injects idempotent copy
+//          buttons on rendered code blocks.
 
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using AvaloniaEdit;
 using Markdown.Avalonia.Full;
+using Markdown.Avalonia.Utils;
+using PIHarness.App.Presentation;
+using Bitmap = Avalonia.Media.Imaging.Bitmap;
 
 namespace PIHarness.Avalonia.Presentation;
+
+public sealed record SanitizedMarkdownResult(
+    string SanitizedMarkdown,
+    IReadOnlyList<string> LocalImagePaths,
+    IReadOnlyList<string> RemoteImageUrls);
 
 public class HarborMarkdownScrollViewer : MarkdownScrollViewer
 {
@@ -23,17 +44,38 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
     public static readonly StyledProperty<int> StreamThrottleMillisecondsProperty =
         AvaloniaProperty.Register<HarborMarkdownScrollViewer, int>(nameof(StreamThrottleMilliseconds), 80);
 
+    private const int MaxPreviewImages = 8;
+    private const long MaxPreviewBytes = 10 * 1024 * 1024;
+    private const string CodeBlockHostClass = "harbor-code-copy-host";
+    private const string CodeCopyButtonClass = "harbor-code-copy";
+    private const string MarkdownHostClass = "harbor-md-host";
+    private const string ImageStripClass = "harbor-image-strip";
+
+    private static readonly Regex ImageLinkRegex = new(
+        @"!\[(?<alt>[^\]]*)\]\((?<raw><[^>]+>|(?:[^()\r\n]|\([^()\r\n]*\))+)\)",
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(100));
+
+    private static readonly IBrush CopyButtonBackground = new SolidColorBrush(Color.Parse("#2B2A2A"));
+    private static readonly IBrush CopyButtonBorder = new SolidColorBrush(Color.Parse("#454343"));
+    private static readonly IBrush MutedChipTextBrush = new SolidColorBrush(Color.Parse("#A8A3A3"));
+
     private readonly MarkdownStreamThrottle _throttle = new();
     private readonly DispatcherTimer _throttleTimer;
+    private IReadOnlyList<string> _currentLocalImages = [];
+    private IReadOnlyList<string> _currentRemoteImages = [];
+    private bool _postRenderScheduled;
 
     public HarborMarkdownScrollViewer()
     {
         MarkdownStyle = new HarborMarkdownStyle();
+        Plugins.PathResolver = new HarborSafePathResolver();
         _throttleTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(Math.Max(1, StreamThrottleMilliseconds)),
         };
         _throttleTimer.Tick += OnThrottleTimerTick;
+        LayoutUpdated += OnViewerLayoutUpdated;
     }
 
     public string? SourceMarkdown
@@ -60,6 +102,311 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         set => SetValue(StreamThrottleMillisecondsProperty, value);
     }
 
+    public static SanitizedMarkdownResult SanitizeMarkdownAndExtractImages(string? markdown, string? baseDirectory)
+    {
+        if (string.IsNullOrEmpty(markdown))
+        {
+            return new SanitizedMarkdownResult(string.Empty, [], []);
+        }
+
+        var localImages = new List<string>();
+        var seenLocal = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var remoteImages = new List<string>();
+        var seenRemote = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var normalized = markdown.ReplaceLineEndings("\n");
+        var lines = normalized.Split('\n');
+        var builder = new StringBuilder(normalized.Length);
+
+        char? fenceChar = null;
+        var fenceLength = 0;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append('\n');
+            }
+
+            var line = lines[i];
+            if (TryMatchFence(line, out var lineFenceChar, out var lineFenceLen))
+            {
+                if (fenceChar is null)
+                {
+                    fenceChar = lineFenceChar;
+                    fenceLength = lineFenceLen;
+                }
+                else if (lineFenceChar == fenceChar.Value && lineFenceLen >= fenceLength)
+                {
+                    fenceChar = null;
+                    fenceLength = 0;
+                }
+
+                builder.Append(line);
+                continue;
+            }
+
+            if (fenceChar is not null)
+            {
+                builder.Append(line);
+                continue;
+            }
+
+            builder.Append(RewriteLineImagesOutsideInlineCode(
+                line,
+                baseDirectory,
+                localImages,
+                seenLocal,
+                remoteImages,
+                seenRemote));
+        }
+
+        return new SanitizedMarkdownResult(builder.ToString(), localImages, remoteImages);
+    }
+
+    public static string NormalizeCodeText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        return text.ReplaceLineEndings("\n").TrimEnd('\n');
+    }
+
+    public static string ExtractCodeBlockText(Control codeBlockContainer)
+    {
+        ArgumentNullException.ThrowIfNull(codeBlockContainer);
+
+        foreach (var editor in codeBlockContainer.GetVisualDescendants().OfType<TextEditor>())
+        {
+            if (!string.IsNullOrEmpty(editor.Text))
+            {
+                return NormalizeCodeText(editor.Text);
+            }
+        }
+
+        foreach (var selectable in codeBlockContainer.GetVisualDescendants().OfType<SelectableTextBlock>())
+        {
+            if (selectable.FindAncestorOfType<Button>(includeSelf: true) is not null)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(selectable.Text))
+            {
+                return NormalizeCodeText(selectable.Text);
+            }
+        }
+
+        foreach (var textBlock in codeBlockContainer.GetVisualDescendants().OfType<TextBlock>())
+        {
+            if (textBlock.FindAncestorOfType<Button>(includeSelf: true) is not null ||
+                textBlock.FindAncestorOfType<Label>(includeSelf: true) is not null)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(textBlock.Text))
+            {
+                return NormalizeCodeText(textBlock.Text);
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static bool TryMatchFence(string line, out char fenceChar, out int fenceLength)
+    {
+        fenceChar = '\0';
+        fenceLength = 0;
+        var span = line.AsSpan().TrimStart();
+        if (span.Length < 3 || (span[0] != '`' && span[0] != '~'))
+        {
+            return false;
+        }
+
+        var ch = span[0];
+        var len = 0;
+        while (len < span.Length && span[len] == ch)
+        {
+            len++;
+        }
+
+        if (len < 3)
+        {
+            return false;
+        }
+
+        // Backtick info strings cannot contain additional backticks.
+        if (ch == '`' && span[len..].Contains('`'))
+        {
+            return false;
+        }
+
+        fenceChar = ch;
+        fenceLength = len;
+        return true;
+    }
+
+    private static string RewriteLineImagesOutsideInlineCode(
+        string line,
+        string? baseDirectory,
+        List<string> localImages,
+        HashSet<string> seenLocal,
+        List<string> remoteImages,
+        HashSet<string> seenRemote)
+    {
+        if (!line.Contains("![", StringComparison.Ordinal))
+        {
+            return line;
+        }
+
+        var builder = new StringBuilder(line.Length);
+        var index = 0;
+
+        while (index < line.Length)
+        {
+            if (line[index] == '`')
+            {
+                var tickCount = 0;
+                while (index + tickCount < line.Length && line[index + tickCount] == '`')
+                {
+                    tickCount++;
+                }
+
+                var closing = FindClosingBackticks(line, index + tickCount, tickCount);
+                if (closing >= 0)
+                {
+                    var spanEnd = closing + tickCount;
+                    builder.Append(line, index, spanEnd - index);
+                    index = spanEnd;
+                    continue;
+                }
+
+                builder.Append(line, index, tickCount);
+                index += tickCount;
+                continue;
+            }
+
+            var nextTick = line.IndexOf('`', index);
+            var segmentEnd = nextTick >= 0 ? nextTick : line.Length;
+            var segment = line[index..segmentEnd];
+            builder.Append(RewriteImageMatches(segment, baseDirectory, localImages, seenLocal, remoteImages, seenRemote));
+            index = segmentEnd;
+        }
+
+        return builder.ToString();
+    }
+
+    private static int FindClosingBackticks(string line, int searchFrom, int tickCount)
+    {
+        var i = searchFrom;
+        while (i < line.Length)
+        {
+            if (line[i] != '`')
+            {
+                i++;
+                continue;
+            }
+
+            var count = 0;
+            while (i + count < line.Length && line[i + count] == '`')
+            {
+                count++;
+            }
+
+            if (count == tickCount)
+            {
+                return i;
+            }
+
+            i += count;
+        }
+
+        return -1;
+    }
+
+    private static string RewriteImageMatches(
+        string segment,
+        string? baseDirectory,
+        List<string> localImages,
+        HashSet<string> seenLocal,
+        List<string> remoteImages,
+        HashSet<string> seenRemote)
+    {
+        if (!segment.Contains("![", StringComparison.Ordinal))
+        {
+            return segment;
+        }
+
+        try
+        {
+            return ImageLinkRegex.Replace(segment, match =>
+            {
+                var alt = match.Groups["alt"].Value.Trim();
+                var raw = ExtractImageTarget(match.Groups["raw"].Value);
+                var resolved = MarkdownImageReference.ResolveImagePath(raw, baseDirectory ?? string.Empty);
+                if (resolved is null)
+                {
+                    var label = string.IsNullOrWhiteSpace(alt) ? raw : alt;
+                    return $"[已拦截图片：{EscapeBracketText(label)}]";
+                }
+
+                if (resolved.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                    resolved.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (seenRemote.Add(resolved))
+                    {
+                        remoteImages.Add(resolved);
+                    }
+
+                    var label = string.IsNullOrWhiteSpace(alt) ? resolved : alt;
+                    return $"[🌐 远程图片（点击在浏览器打开）：{EscapeBracketText(label)}]({resolved})";
+                }
+
+                if (seenLocal.Add(resolved))
+                {
+                    localImages.Add(resolved);
+                }
+
+                var fileLabel = string.IsNullOrWhiteSpace(alt) ? Path.GetFileName(resolved) : alt;
+                return $"[🖼 本地图片预览：{EscapeBracketText(fileLabel)}]";
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return segment;
+        }
+    }
+
+    private static string ExtractImageTarget(string raw)
+    {
+        var trimmed = raw.Trim();
+        if (trimmed.StartsWith('<'))
+        {
+            var closeIndex = trimmed.IndexOf('>');
+            return closeIndex > 0 ? trimmed[..(closeIndex + 1)] : trimmed;
+        }
+
+        // Strip optional Markdown image title: ![alt](path/to/img.png "title")
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            if (char.IsWhiteSpace(trimmed[i]))
+            {
+                var rest = trimmed[i..].TrimStart();
+                if (rest.StartsWith('"') || rest.StartsWith('\''))
+                {
+                    return trimmed[..i];
+                }
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static string EscapeBracketText(string value) =>
+        value.Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -73,6 +420,14 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         else if (change.Property == SourceMarkdownProperty || change.Property == IsStreamingProperty)
         {
             ApplyMarkdownUpdate();
+        }
+        else if (change.Property == BaseDirectoryProperty)
+        {
+            var current = _throttle.LastRenderedMarkdown ?? SourceMarkdown;
+            if (!string.IsNullOrEmpty(current))
+            {
+                ApplyRenderedMarkdown(current);
+            }
         }
     }
 
@@ -90,6 +445,8 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
                 ApplyRenderedMarkdown(flushed);
             }
         }
+
+        SchedulePostRenderEnhancements();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -134,9 +491,332 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
 
     private void ApplyRenderedMarkdown(string rendered)
     {
-        if (!string.Equals(Markdown, rendered, StringComparison.Ordinal))
+        var sanitized = SanitizeMarkdownAndExtractImages(rendered, BaseDirectory);
+        var imagesChanged = !_currentLocalImages.SequenceEqual(sanitized.LocalImagePaths, StringComparer.Ordinal) ||
+                            !_currentRemoteImages.SequenceEqual(sanitized.RemoteImageUrls, StringComparer.Ordinal);
+        _currentLocalImages = sanitized.LocalImagePaths;
+        _currentRemoteImages = sanitized.RemoteImageUrls;
+
+        var markdownChanged = !string.Equals(Markdown, sanitized.SanitizedMarkdown, StringComparison.Ordinal);
+        if (markdownChanged)
         {
-            Markdown = rendered;
+            Markdown = sanitized.SanitizedMarkdown;
         }
+
+        if (markdownChanged || imagesChanged)
+        {
+            SchedulePostRenderEnhancements();
+        }
+    }
+
+    private void OnViewerLayoutUpdated(object? sender, EventArgs args)
+    {
+        if (HasUnenhancedContent())
+        {
+            SchedulePostRenderEnhancements();
+        }
+    }
+
+    private bool HasUnenhancedContent()
+    {
+        foreach (var border in this.GetVisualDescendants().OfType<Border>())
+        {
+            if (border.Classes.Contains("CodeBlock") && !border.Classes.Contains(CodeBlockHostClass))
+            {
+                return true;
+            }
+        }
+
+        if (_currentLocalImages.Count > 0 &&
+            this.GetVisualChildren().OfType<ScrollViewer>().FirstOrDefault() is { Content: Control content } &&
+            !content.Classes.Contains(MarkdownHostClass))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private void SchedulePostRenderEnhancements()
+    {
+        if (_postRenderScheduled)
+        {
+            return;
+        }
+
+        _postRenderScheduled = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _postRenderScheduled = false;
+            ApplyPostRenderEnhancements();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ApplyPostRenderEnhancements()
+    {
+        InjectCodeBlockCopyButtons();
+        EnsureLocalImagePreviewStrip();
+    }
+
+    private void InjectCodeBlockCopyButtons()
+    {
+        foreach (var border in this.GetVisualDescendants().OfType<Border>().ToArray())
+        {
+            if (!border.Classes.Contains("CodeBlock") || border.Classes.Contains(CodeBlockHostClass))
+            {
+                continue;
+            }
+
+            if (border.Child is not { } existingChild)
+            {
+                continue;
+            }
+
+            border.Classes.Add(CodeBlockHostClass);
+
+            // Hide built-in CodePad copy button so only our consistent localized button renders.
+            foreach (var builtInCopy in border.GetVisualDescendants().OfType<Button>())
+            {
+                if (builtInCopy.Classes.Contains("CopyButton") && !builtInCopy.Classes.Contains(CodeCopyButtonClass))
+                {
+                    builtInCopy.IsVisible = false;
+                }
+            }
+
+            var copyButton = new Button
+            {
+                Content = "复制",
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 2, 2, 0),
+                Padding = new Thickness(8, 3),
+                FontSize = 11,
+                Background = CopyButtonBackground,
+                BorderBrush = CopyButtonBorder,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Cursor = new Cursor(StandardCursorType.Hand),
+            };
+            copyButton.Classes.Add("flat");
+            copyButton.Classes.Add(CodeCopyButtonClass);
+            ToolTip.SetTip(copyButton, "复制代码块");
+
+            copyButton.Click += async (_, _) =>
+            {
+                var codeText = ExtractCodeBlockText(border);
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard is not null)
+                {
+                    var transfer = new DataTransfer();
+                    transfer.Add(DataTransferItem.CreateText(codeText));
+                    await clipboard.SetDataAsync(transfer);
+                }
+
+                copyButton.Content = "已复制";
+                await Task.Delay(1500);
+                copyButton.Content = "复制";
+            };
+
+            border.Child = null;
+            var hostGrid = new Grid();
+            hostGrid.Children.Add(existingChild);
+            hostGrid.Children.Add(copyButton);
+            border.Child = hostGrid;
+        }
+    }
+
+    private void EnsureLocalImagePreviewStrip()
+    {
+        var viewer = this.GetVisualChildren().OfType<ScrollViewer>().FirstOrDefault();
+        if (viewer?.Content is not Control content)
+        {
+            return;
+        }
+
+        if (_currentLocalImages.Count == 0)
+        {
+            if (content is StackPanel existingHost && existingHost.Classes.Contains(MarkdownHostClass))
+            {
+                var oldStrip = existingHost.Children.FirstOrDefault(c => c.Classes.Contains(ImageStripClass));
+                if (oldStrip is not null)
+                {
+                    existingHost.Children.Remove(oldStrip);
+                }
+            }
+
+            return;
+        }
+
+        if (content is StackPanel host && host.Classes.Contains(MarkdownHostClass))
+        {
+            if (host.Tag is IReadOnlyList<string> renderedPaths &&
+                renderedPaths.SequenceEqual(_currentLocalImages, StringComparer.Ordinal))
+            {
+                return;
+            }
+
+            var oldStrip = host.Children.FirstOrDefault(c => c.Classes.Contains(ImageStripClass));
+            if (oldStrip is not null)
+            {
+                host.Children.Remove(oldStrip);
+            }
+
+            host.Tag = _currentLocalImages;
+            host.Children.Add(BuildLocalImageStrip(_currentLocalImages));
+            return;
+        }
+
+        viewer.Content = null;
+        var wrapper = new StackPanel { Tag = _currentLocalImages };
+        wrapper.Classes.Add(MarkdownHostClass);
+        wrapper.Children.Add(content);
+        wrapper.Children.Add(BuildLocalImageStrip(_currentLocalImages));
+        viewer.Content = wrapper;
+    }
+
+    private Control BuildLocalImageStrip(IReadOnlyList<string> paths)
+    {
+        var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 2) };
+        wrap.Classes.Add(ImageStripClass);
+
+        var count = 0;
+        foreach (var path in paths)
+        {
+            if (++count > MaxPreviewImages)
+            {
+                break;
+            }
+
+            wrap.Children.Add(BuildLocalImageCard(path));
+        }
+
+        return wrap;
+    }
+
+    private Control BuildLocalImageCard(string path)
+    {
+        var button = new Button
+        {
+            Padding = new Thickness(4),
+            Margin = new Thickness(0, 0, 8, 6),
+        };
+        button.Classes.Add("flat");
+        ToolTip.SetTip(button, $"点击放大图片\n{path}");
+
+        var fileName = Path.GetFileName(path);
+        var loaded = TryLoadThumbnail(path);
+        if (loaded is null)
+        {
+            button.Content = new TextBlock
+            {
+                Text = $"🖼 图片不可用：{fileName}",
+                FontSize = 11,
+                Foreground = MutedChipTextBrush,
+                Margin = new Thickness(4, 2),
+            };
+            button.IsEnabled = false;
+            return button;
+        }
+
+        button.Content = new StackPanel
+        {
+            Spacing = 3,
+            Children =
+            {
+                new Image
+                {
+                    Source = loaded,
+                    MaxWidth = 220,
+                    MaxHeight = 140,
+                    Stretch = Stretch.Uniform,
+                },
+                new TextBlock
+                {
+                    Text = fileName,
+                    FontSize = 11,
+                    MaxWidth = 220,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = MutedChipTextBrush,
+                },
+            },
+        };
+
+        button.Click += async (_, _) => await OpenZoomPreviewAsync(path);
+        return button;
+    }
+
+    private static Bitmap? TryLoadThumbnail(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxPreviewBytes)
+            {
+                return null;
+            }
+
+            using var stream = File.OpenRead(path);
+            return Bitmap.DecodeToWidth(stream, 360);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private async Task OpenZoomPreviewAsync(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxPreviewBytes)
+            {
+                return;
+            }
+
+            await using var stream = File.OpenRead(path);
+            var fullBitmap = Bitmap.DecodeToWidth(stream, 1600);
+            var preview = new Window
+            {
+                Title = path,
+                Width = 900,
+                Height = 650,
+                Background = Brushes.Black,
+                Content = new Image
+                {
+                    Source = fullBitmap,
+                    Stretch = Stretch.Uniform,
+                    Margin = new Thickness(12),
+                },
+            };
+            preview.KeyDown += (_, key) =>
+            {
+                if (key.Key == Key.Escape)
+                {
+                    preview.Close();
+                }
+            };
+
+            if (TopLevel.GetTopLevel(this) is Window owner)
+            {
+                await preview.ShowDialog(owner);
+            }
+            else
+            {
+                preview.Show();
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private sealed class HarborSafePathResolver : IPathResolver
+    {
+        public string? AssetPathRoot { get; set; }
+        public IEnumerable<string>? CallerAssemblyNames { get; set; }
+
+        public Task<Stream?> ResolveImageResource(string relativeOrAbsolutePath) =>
+            Task.FromResult<Stream?>(null);
     }
 }
