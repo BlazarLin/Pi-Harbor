@@ -153,8 +153,11 @@ public static class WindowBoundsHelper
         var minHeight = double.IsFinite(window.MinHeight) && window.MinHeight > 0 ? window.MinHeight : DefaultMinHeight;
 
         var workAreas = new List<WindowRect>();
-        var screenEntries = new List<(WindowRect LogicalArea, double Scaling)>();
-        WindowRect fallbackArea = new(0, 0, Math.Max(DefaultWidth, minWidth), Math.Max(DefaultHeight, minHeight));
+        var screenEntries = new List<(WindowRect PhysicalArea, double Scaling)>();
+        WindowRect fallbackArea = default;
+        var fallbackScaling = window.DesktopScaling > 0 && double.IsFinite(window.DesktopScaling)
+            ? window.DesktopScaling
+            : 1.0;
 
         var screens = window.Screens;
         if (screens is not null)
@@ -163,53 +166,80 @@ public static class WindowBoundsHelper
             {
                 var scaling = screen.Scaling > 0 && double.IsFinite(screen.Scaling) ? screen.Scaling : 1.0;
                 var workingArea = screen.WorkingArea;
-                var logical = new WindowRect(
-                    workingArea.X / scaling,
-                    workingArea.Y / scaling,
-                    workingArea.Width / scaling,
-                    workingArea.Height / scaling);
-                if (!logical.IsValid)
+                var physical = new WindowRect(
+                    workingArea.X,
+                    workingArea.Y,
+                    workingArea.Width,
+                    workingArea.Height);
+                if (!physical.IsValid)
                 {
                     continue;
                 }
 
-                workAreas.Add(logical);
-                screenEntries.Add((logical, scaling));
+                workAreas.Add(physical);
+                screenEntries.Add((physical, scaling));
                 if (screen.IsPrimary || ReferenceEquals(screen, screens.Primary))
                 {
-                    fallbackArea = logical;
+                    fallbackArea = physical;
+                    fallbackScaling = scaling;
                 }
             }
 
-            if (!fallbackArea.IsValid && workAreas.Count > 0)
+            if (!fallbackArea.IsValid && screenEntries.Count > 0)
             {
-                fallbackArea = workAreas[0];
+                fallbackArea = screenEntries[0].PhysicalArea;
+                fallbackScaling = screenEntries[0].Scaling;
             }
         }
 
-        var desired = new WindowRect(layout.Left, layout.Top, layout.Width, layout.Height);
-        var clamped = ClampToWorkAreas(desired, workAreas, fallbackArea, minWidth, minHeight);
+        if (!fallbackArea.IsValid)
+        {
+            fallbackArea = new WindowRect(
+                0,
+                0,
+                Math.Max(DefaultWidth, minWidth) * fallbackScaling,
+                Math.Max(DefaultHeight, minHeight) * fallbackScaling);
+        }
+
+        var sourceScaling = ResolveScalingForPoint(screenEntries, layout.Left, layout.Top, fallbackScaling);
+        var desiredPhysicalWidth = double.IsFinite(layout.Width) && layout.Width > 0
+            ? layout.Width * sourceScaling
+            : double.NaN;
+        var desiredPhysicalHeight = double.IsFinite(layout.Height) && layout.Height > 0
+            ? layout.Height * sourceScaling
+            : double.NaN;
+
+        var desired = new WindowRect(layout.Left, layout.Top, desiredPhysicalWidth, desiredPhysicalHeight);
+        var clamped = ClampToWorkAreas(
+            desired,
+            workAreas,
+            fallbackArea,
+            minWidth * sourceScaling,
+            minHeight * sourceScaling);
+
+        var targetScaling = ResolveScalingForPoint(screenEntries, clamped.X, clamped.Y, sourceScaling);
+        var logicalWidth = Math.Max(minWidth, clamped.Width / targetScaling);
+        var logicalHeight = Math.Max(minHeight, clamped.Height / targetScaling);
 
         if (layout.Maximized)
         {
-            window.Width = clamped.Width;
-            window.Height = clamped.Height;
+            window.Width = logicalWidth;
+            window.Height = logicalHeight;
             window.WindowState = WindowState.Maximized;
             return;
         }
 
         window.WindowState = WindowState.Normal;
-        window.Width = clamped.Width;
-        window.Height = clamped.Height;
+        window.Width = logicalWidth;
+        window.Height = logicalHeight;
 
         if (!IsWaylandSession())
         {
-            var scaling = ResolveScalingForPoint(screenEntries, clamped.X, clamped.Y, window.DesktopScaling);
             try
             {
                 window.Position = new PixelPoint(
-                    (int)Math.Round(clamped.X * scaling),
-                    (int)Math.Round(clamped.Y * scaling));
+                    (int)Math.Round(clamped.X),
+                    (int)Math.Round(clamped.Y));
             }
             catch (Exception error) when (error is InvalidOperationException or PlatformNotSupportedException)
             {
@@ -225,16 +255,13 @@ public static class WindowBoundsHelper
         var minWidth = double.IsFinite(window.MinWidth) && window.MinWidth > 0 ? window.MinWidth : DefaultMinWidth;
         var minHeight = double.IsFinite(window.MinHeight) && window.MinHeight > 0 ? window.MinHeight : DefaultMinHeight;
 
-        var screenScaling = window.Screens?.ScreenFromWindow(window)?.Scaling ?? window.DesktopScaling;
-        var scaling = screenScaling > 0 && double.IsFinite(screenScaling) ? screenScaling : 1.0;
-
         var rawWidth = double.IsFinite(window.Width) && window.Width > 0 ? window.Width : window.Bounds.Width;
         var rawHeight = double.IsFinite(window.Height) && window.Height > 0 ? window.Height : window.Bounds.Height;
         var width = double.IsFinite(rawWidth) && rawWidth > 0 ? Math.Max(minWidth, rawWidth) : DefaultWidth;
         var height = double.IsFinite(rawHeight) && rawHeight > 0 ? Math.Max(minHeight, rawHeight) : DefaultHeight;
 
-        var left = window.Position.X / scaling;
-        var top = window.Position.Y / scaling;
+        double left = window.Position.X;
+        double top = window.Position.Y;
 
         return new WindowLayoutData(
             double.IsFinite(left) ? left : 0,
@@ -246,16 +273,19 @@ public static class WindowBoundsHelper
     }
 
     private static double ResolveScalingForPoint(
-        IReadOnlyList<(WindowRect LogicalArea, double Scaling)> screens,
+        IReadOnlyList<(WindowRect PhysicalArea, double Scaling)> screens,
         double x,
         double y,
         double fallbackScaling)
     {
-        foreach (var (area, scaling) in screens)
+        if (double.IsFinite(x) && double.IsFinite(y))
         {
-            if (x >= area.X && x < area.Right && y >= area.Y && y < area.Bottom)
+            foreach (var (area, scaling) in screens)
             {
-                return scaling;
+                if (x >= area.X && x < area.Right && y >= area.Y && y < area.Bottom)
+                {
+                    return scaling;
+                }
             }
         }
 

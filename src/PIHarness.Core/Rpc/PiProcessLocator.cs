@@ -196,7 +196,7 @@ public static class PiProcessLocator
         }
 
         // Pi 编码代理输出裸版本号（如 1.6.0）；GNU pi 输出 "pi (CLN 1.3.7)"。
-        var normalized = output.Replace("\r\n", "\n", StringComparison.Ordinal).TrimStart('\r', '\n');
+        var normalized = output.Replace("\r\n", "\n", StringComparison.Ordinal).TrimStart();
         var firstLine = normalized.Split('\n', 2, StringSplitOptions.TrimEntries)[0];
         return Version.TryParse(firstLine, out _);
     }

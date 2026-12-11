@@ -615,18 +615,26 @@ public partial class MainWindow : Window
             return;
         }
 
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null)
+        try
         {
-            var transfer = new DataTransfer();
-            transfer.Add(DataTransferItem.CreateText(item.Text));
-            await clipboard.SetDataAsync(transfer);
-        }
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                var transfer = new DataTransfer();
+                transfer.Add(DataTransferItem.CreateText(item.Text));
+                await clipboard.SetDataAsync(transfer);
+            }
 
-        _viewModel.ReportRecoverableError("已复制该条消息全文。");
-        button.Content = "已复制";
-        await Task.Delay(1500);
-        button.Content = "复制";
+            _viewModel.ReportRecoverableError("已复制该条消息全文。");
+            button.Content = "已复制";
+            await Task.Delay(1500);
+            button.Content = "复制";
+        }
+        catch (Exception error)
+        {
+            button.Content = "复制";
+            _viewModel.ReportRecoverableError($"复制失败：{error.Message}");
+        }
     }
 
     private void OnQuoteMessageButtonClick(object? sender, RoutedEventArgs args)
@@ -661,6 +669,7 @@ public partial class MainWindow : Window
         }
 
         if (!_forceExit &&
+            args.CloseReason == WindowCloseReason.WindowClosing &&
             WindowBoundsHelper.ShouldHideToTray(_viewModel.CloseToTrayEnabled, _isTrayAvailable, _qaMode) &&
             !_shutdownStarted)
         {

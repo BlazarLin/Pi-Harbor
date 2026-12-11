@@ -45,6 +45,10 @@ internal static class UnixLaunchTests
                 AssertEx.Equal(piCommand, located.PiCommandPath, "定位结果必须优先指向 PATH 靠前的 pi");
                 AssertEx.True(located.ErrorMessage is null, "成功定位不得携带错误信息");
 
+                AssertEx.True(PiProcessLocator.IsValidPiVersionOutput("   \n1.6.0"), "前导空白换行后的版本号应识别为有效 Pi 输出");
+                AssertEx.False(PiProcessLocator.IsValidPiVersionOutput("pi (CLN 1.3.7)"), "GNU pi 版本输出不得识别为 Pi 编码代理");
+                AssertEx.False(PiProcessLocator.IsValidPiVersionOutput("   \n  "), "全空白输出不得识别为有效版本号");
+
                 var startInfo = PiProcessLocator.CreateStartInfo(
                     located.PiCommandPath!,
                     new PiStartOptions(cwd, SessionPath: Path.Combine(cwd, "会话 1.jsonl"), Offline: true));

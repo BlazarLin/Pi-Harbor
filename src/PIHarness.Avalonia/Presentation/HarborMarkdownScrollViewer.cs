@@ -8,7 +8,6 @@
 
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -50,11 +49,6 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
     private const string CodeCopyButtonClass = "harbor-code-copy";
     private const string MarkdownHostClass = "harbor-md-host";
     private const string ImageStripClass = "harbor-image-strip";
-
-    private static readonly Regex ImageLinkRegex = new(
-        @"!\[(?<alt>[^\]]*)\]\((?<raw><[^>]+>|(?:[^()\r\n]|\([^()\r\n]*\))+)\)",
-        RegexOptions.Compiled,
-        TimeSpan.FromMilliseconds(100));
 
     private static readonly IBrush CopyButtonBackground = new SolidColorBrush(Color.Parse("#2B2A2A"));
     private static readonly IBrush CopyButtonBorder = new SolidColorBrush(Color.Parse("#454343"));
@@ -116,48 +110,84 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         var normalized = markdown.ReplaceLineEndings("\n");
         var lines = normalized.Split('\n');
         var builder = new StringBuilder(normalized.Length);
+        var proseBuilder = new StringBuilder();
+        var hasOutput = false;
+        var hasProse = false;
 
         char? fenceChar = null;
         var fenceLength = 0;
 
         for (var i = 0; i < lines.Length; i++)
         {
-            if (i > 0)
+            var line = lines[i];
+            if (fenceChar is null)
+            {
+                if (TryMatchOpeningFence(line, out var lineFenceChar, out var lineFenceLen))
+                {
+                    if (hasProse)
+                    {
+                        FlushProseBlock(
+                            proseBuilder,
+                            builder,
+                            ref hasOutput,
+                            baseDirectory,
+                            localImages,
+                            seenLocal,
+                            remoteImages,
+                            seenRemote);
+                        hasProse = false;
+                    }
+
+                    if (hasOutput)
+                    {
+                        builder.Append('\n');
+                    }
+
+                    builder.Append(line);
+                    hasOutput = true;
+                    fenceChar = lineFenceChar;
+                    fenceLength = lineFenceLen;
+                    continue;
+                }
+
+                if (hasProse)
+                {
+                    proseBuilder.Append('\n');
+                }
+                else
+                {
+                    hasProse = true;
+                }
+
+                proseBuilder.Append(line);
+                continue;
+            }
+
+            if (hasOutput)
             {
                 builder.Append('\n');
             }
 
-            var line = lines[i];
-            if (TryMatchFence(line, out var lineFenceChar, out var lineFenceLen))
+            builder.Append(line);
+            hasOutput = true;
+            if (IsClosingFence(line, fenceChar.Value, fenceLength))
             {
-                if (fenceChar is null)
-                {
-                    fenceChar = lineFenceChar;
-                    fenceLength = lineFenceLen;
-                }
-                else if (lineFenceChar == fenceChar.Value && lineFenceLen >= fenceLength)
-                {
-                    fenceChar = null;
-                    fenceLength = 0;
-                }
-
-                builder.Append(line);
-                continue;
+                fenceChar = null;
+                fenceLength = 0;
             }
+        }
 
-            if (fenceChar is not null)
-            {
-                builder.Append(line);
-                continue;
-            }
-
-            builder.Append(RewriteLineImagesOutsideInlineCode(
-                line,
+        if (hasProse)
+        {
+            FlushProseBlock(
+                proseBuilder,
+                builder,
+                ref hasOutput,
                 baseDirectory,
                 localImages,
                 seenLocal,
                 remoteImages,
-                seenRemote));
+                seenRemote);
         }
 
         return new SanitizedMarkdownResult(builder.ToString(), localImages, remoteImages);
@@ -215,19 +245,30 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         return string.Empty;
     }
 
-    private static bool TryMatchFence(string line, out char fenceChar, out int fenceLength)
+    private static bool TryMatchOpeningFence(string line, out char fenceChar, out int fenceLength)
     {
         fenceChar = '\0';
         fenceLength = 0;
-        var span = line.AsSpan().TrimStart();
-        if (span.Length < 3 || (span[0] != '`' && span[0] != '~'))
+
+        var indent = 0;
+        while (indent < line.Length && line[indent] == ' ')
+        {
+            indent++;
+        }
+
+        if (indent > 3 || indent >= line.Length)
         {
             return false;
         }
 
-        var ch = span[0];
+        var ch = line[indent];
+        if (ch != '`' && ch != '~')
+        {
+            return false;
+        }
+
         var len = 0;
-        while (len < span.Length && span[len] == ch)
+        while (indent + len < line.Length && line[indent + len] == ch)
         {
             len++;
         }
@@ -237,8 +278,8 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
             return false;
         }
 
-        // Backtick info strings cannot contain additional backticks.
-        if (ch == '`' && span[len..].Contains('`'))
+        // Backtick info strings cannot contain additional backticks per CommonMark.
+        if (ch == '`' && line.AsSpan(indent + len).Contains('`'))
         {
             return false;
         }
@@ -248,69 +289,485 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         return true;
     }
 
-    private static string RewriteLineImagesOutsideInlineCode(
-        string line,
+    private static bool IsClosingFence(string line, char openingFenceChar, int openingFenceLength)
+    {
+        var indent = 0;
+        while (indent < line.Length && line[indent] == ' ')
+        {
+            indent++;
+        }
+
+        if (indent > 3 || indent >= line.Length || line[indent] != openingFenceChar)
+        {
+            return false;
+        }
+
+        var len = 0;
+        while (indent + len < line.Length && line[indent + len] == openingFenceChar)
+        {
+            len++;
+        }
+
+        if (len < openingFenceLength)
+        {
+            return false;
+        }
+
+        // Closing fences cannot have an info string (only optional spaces or tabs).
+        foreach (var ch in line.AsSpan(indent + len))
+        {
+            if (ch != ' ' && ch != '\t')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static void FlushProseBlock(
+        StringBuilder proseBuilder,
+        StringBuilder output,
+        ref bool hasOutput,
         string? baseDirectory,
         List<string> localImages,
         HashSet<string> seenLocal,
         List<string> remoteImages,
         HashSet<string> seenRemote)
     {
-        if (!line.Contains("![", StringComparison.Ordinal))
+        if (hasOutput)
         {
-            return line;
+            output.Append('\n');
         }
 
-        var builder = new StringBuilder(line.Length);
+        output.Append(RewriteProseImagesOutsideInlineCode(
+            proseBuilder.ToString(),
+            baseDirectory,
+            localImages,
+            seenLocal,
+            remoteImages,
+            seenRemote));
+        hasOutput = true;
+        proseBuilder.Clear();
+    }
+
+    private static string RewriteProseImagesOutsideInlineCode(
+        string prose,
+        string? baseDirectory,
+        List<string> localImages,
+        HashSet<string> seenLocal,
+        List<string> remoteImages,
+        HashSet<string> seenRemote)
+    {
+        if (!prose.Contains("![", StringComparison.Ordinal))
+        {
+            return prose;
+        }
+
+        var builder = new StringBuilder(prose.Length);
         var index = 0;
 
-        while (index < line.Length)
+        while (index < prose.Length)
         {
-            if (line[index] == '`')
+            if (prose[index] == '\\' && index + 1 < prose.Length)
+            {
+                builder.Append(prose, index, 2);
+                index += 2;
+                continue;
+            }
+
+            if (prose[index] == '`' && !IsIndentedLinePrefix(prose, index))
             {
                 var tickCount = 0;
-                while (index + tickCount < line.Length && line[index + tickCount] == '`')
+                while (index + tickCount < prose.Length && prose[index + tickCount] == '`')
                 {
                     tickCount++;
                 }
 
-                var closing = FindClosingBackticks(line, index + tickCount, tickCount);
+                var closing = FindClosingBackticks(prose, index + tickCount, tickCount);
                 if (closing >= 0)
                 {
                     var spanEnd = closing + tickCount;
-                    builder.Append(line, index, spanEnd - index);
+                    builder.Append(prose, index, spanEnd - index);
                     index = spanEnd;
                     continue;
                 }
 
-                builder.Append(line, index, tickCount);
+                builder.Append(prose, index, tickCount);
                 index += tickCount;
                 continue;
             }
 
-            var nextTick = line.IndexOf('`', index);
-            var segmentEnd = nextTick >= 0 ? nextTick : line.Length;
-            var segment = line[index..segmentEnd];
-            builder.Append(RewriteImageMatches(segment, baseDirectory, localImages, seenLocal, remoteImages, seenRemote));
-            index = segmentEnd;
+            if (prose[index] == '!' &&
+                index + 1 < prose.Length &&
+                prose[index + 1] == '[' &&
+                TryParseMarkdownImage(prose, index, out var alt, out var rawContent, out var endExclusive))
+            {
+                var rawTarget = ExtractImageTarget(rawContent);
+                var resolved = MarkdownImageReference.ResolveImagePath(rawTarget, baseDirectory ?? string.Empty);
+                var trimmedAlt = alt.Trim();
+                if (resolved is null)
+                {
+                    var label = string.IsNullOrWhiteSpace(trimmedAlt) ? rawTarget : trimmedAlt;
+                    builder.Append($"[已拦截图片：{SanitizeLabel(label)}]");
+                }
+                else if (resolved.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                         resolved.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (seenRemote.Add(resolved))
+                    {
+                        remoteImages.Add(resolved);
+                    }
+
+                    var label = string.IsNullOrWhiteSpace(trimmedAlt) ? resolved : trimmedAlt;
+                    var safeUrl = resolved
+                        .Replace("!", "%21", StringComparison.Ordinal)
+                        .Replace("[", "%5B", StringComparison.Ordinal)
+                        .Replace("]", "%5D", StringComparison.Ordinal)
+                        .Replace("(", "%28", StringComparison.Ordinal)
+                        .Replace(")", "%29", StringComparison.Ordinal)
+                        .Replace("<", "%3C", StringComparison.Ordinal)
+                        .Replace(">", "%3E", StringComparison.Ordinal);
+                    builder.Append($"[🌐 远程图片（点击在浏览器打开）：{SanitizeLabel(label)}]({safeUrl})");
+                }
+                else
+                {
+                    if (seenLocal.Add(resolved))
+                    {
+                        localImages.Add(resolved);
+                    }
+
+                    var fileLabel = string.IsNullOrWhiteSpace(trimmedAlt) ? Path.GetFileName(resolved) : trimmedAlt;
+                    builder.Append($"[🖼 本地图片预览：{SanitizeLabel(fileLabel)}]");
+                }
+
+                index = endExclusive;
+                continue;
+            }
+
+            builder.Append(prose[index]);
+            index++;
         }
 
         return builder.ToString();
     }
 
-    private static int FindClosingBackticks(string line, int searchFrom, int tickCount)
+    private static bool TryParseMarkdownImage(
+        string text,
+        int startIndex,
+        out string alt,
+        out string rawContent,
+        out int endExclusive)
+    {
+        alt = string.Empty;
+        rawContent = string.Empty;
+        endExclusive = startIndex;
+
+        var bracketDepth = 1;
+        var closeBracket = -1;
+        var i = startIndex + 2;
+        while (i < text.Length)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (text[i] == '`')
+            {
+                var tickCount = 0;
+                while (i + tickCount < text.Length && text[i + tickCount] == '`')
+                {
+                    tickCount++;
+                }
+
+                var closingTicks = FindClosingBackticks(text, i + tickCount, tickCount);
+                i = closingTicks >= 0 ? closingTicks + tickCount : i + tickCount;
+                continue;
+            }
+
+            if (IsBlankLineAt(text, i))
+            {
+                return false;
+            }
+
+            if (text[i] == '[')
+            {
+                bracketDepth++;
+            }
+            else if (text[i] == ']')
+            {
+                bracketDepth--;
+                if (bracketDepth == 0)
+                {
+                    closeBracket = i;
+                    break;
+                }
+            }
+
+            i++;
+        }
+
+        if (closeBracket < 0 || closeBracket + 1 >= text.Length || text[closeBracket + 1] != '(')
+        {
+            return false;
+        }
+
+        var j = closeBracket + 2;
+        while (j < text.Length && char.IsWhiteSpace(text[j]))
+        {
+            if (IsBlankLineAt(text, j))
+            {
+                return false;
+            }
+
+            j++;
+        }
+
+        if (j >= text.Length)
+        {
+            return false;
+        }
+
+        var closeParen = -1;
+        if (text[j] == '<')
+        {
+            var k = j + 1;
+            var angleClosed = false;
+            while (k < text.Length)
+            {
+                if (text[k] == '\\' && k + 1 < text.Length)
+                {
+                    k += 2;
+                    continue;
+                }
+
+                if (text[k] == '\n' || text[k] == '<')
+                {
+                    return false;
+                }
+
+                if (text[k] == '>')
+                {
+                    angleClosed = true;
+                    k++;
+                    break;
+                }
+
+                k++;
+            }
+
+            if (!angleClosed)
+            {
+                return false;
+            }
+
+            while (k < text.Length && char.IsWhiteSpace(text[k]))
+            {
+                if (IsBlankLineAt(text, k))
+                {
+                    return false;
+                }
+
+                k++;
+            }
+
+            if (k < text.Length && text[k] is '"' or '\'' or '(')
+            {
+                if (!TrySkipOptionalTitle(text, ref k))
+                {
+                    return false;
+                }
+
+                while (k < text.Length && char.IsWhiteSpace(text[k]))
+                {
+                    if (IsBlankLineAt(text, k))
+                    {
+                        return false;
+                    }
+
+                    k++;
+                }
+            }
+
+            if (k >= text.Length || text[k] != ')')
+            {
+                return false;
+            }
+
+            closeParen = k;
+        }
+        else
+        {
+            var parenDepth = 1;
+            var k = j;
+            while (k < text.Length)
+            {
+                if (text[k] == '\\' && k + 1 < text.Length)
+                {
+                    k += 2;
+                    continue;
+                }
+
+                if (IsBlankLineAt(text, k))
+                {
+                    return false;
+                }
+
+                if (char.IsWhiteSpace(text[k]))
+                {
+                    var afterSpace = k;
+                    while (afterSpace < text.Length && char.IsWhiteSpace(text[afterSpace]))
+                    {
+                        if (IsBlankLineAt(text, afterSpace))
+                        {
+                            return false;
+                        }
+
+                        afterSpace++;
+                    }
+
+                    if (afterSpace < text.Length && text[afterSpace] is '"' or '\'')
+                    {
+                        k = afterSpace;
+                        if (!TrySkipOptionalTitle(text, ref k))
+                        {
+                            return false;
+                        }
+
+                        continue;
+                    }
+
+                    k = afterSpace;
+                    continue;
+                }
+
+                if (text[k] == '(')
+                {
+                    parenDepth++;
+                }
+                else if (text[k] == ')')
+                {
+                    parenDepth--;
+                    if (parenDepth == 0)
+                    {
+                        closeParen = k;
+                        break;
+                    }
+                }
+
+                k++;
+            }
+        }
+
+        if (closeParen < 0)
+        {
+            return false;
+        }
+
+        alt = text[(startIndex + 2)..closeBracket];
+        rawContent = text[(closeBracket + 2)..closeParen];
+        endExclusive = closeParen + 1;
+        return true;
+    }
+
+    private static bool TrySkipOptionalTitle(string text, ref int index)
+    {
+        if (index >= text.Length)
+        {
+            return false;
+        }
+
+        var open = text[index];
+        var close = open == '(' ? ')' : open;
+        var i = index + 1;
+        var depth = 1;
+        while (i < text.Length)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (IsBlankLineAt(text, i))
+            {
+                return false;
+            }
+
+            if (open == '(' && text[i] == '(')
+            {
+                depth++;
+            }
+            else if (text[i] == close)
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    index = i + 1;
+                    return true;
+                }
+            }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    private static bool IsBlankLineAt(string text, int index)
+    {
+        if (index >= text.Length || text[index] != '\n')
+        {
+            return false;
+        }
+
+        var i = index + 1;
+        while (i < text.Length && (text[i] == ' ' || text[i] == '\t'))
+        {
+            i++;
+        }
+
+        return i < text.Length && text[i] == '\n';
+    }
+
+    private static bool IsIndentedLinePrefix(string text, int index)
+    {
+        var lineStart = index > 0 ? text.LastIndexOf('\n', index - 1) + 1 : 0;
+        var columns = 0;
+        for (var i = lineStart; i < index; i++)
+        {
+            if (text[i] == ' ')
+            {
+                columns++;
+            }
+            else if (text[i] == '\t')
+            {
+                columns += 4;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return columns >= 4;
+    }
+
+    private static int FindClosingBackticks(string text, int searchFrom, int tickCount)
     {
         var i = searchFrom;
-        while (i < line.Length)
+        while (i < text.Length)
         {
-            if (line[i] != '`')
+            if (text[i] != '`')
             {
                 i++;
                 continue;
             }
 
             var count = 0;
-            while (i + count < line.Length && line[i + count] == '`')
+            while (i + count < text.Length && text[i + count] == '`')
             {
                 count++;
             }
@@ -326,65 +783,12 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         return -1;
     }
 
-    private static string RewriteImageMatches(
-        string segment,
-        string? baseDirectory,
-        List<string> localImages,
-        HashSet<string> seenLocal,
-        List<string> remoteImages,
-        HashSet<string> seenRemote)
-    {
-        if (!segment.Contains("![", StringComparison.Ordinal))
-        {
-            return segment;
-        }
-
-        try
-        {
-            return ImageLinkRegex.Replace(segment, match =>
-            {
-                var alt = match.Groups["alt"].Value.Trim();
-                var raw = ExtractImageTarget(match.Groups["raw"].Value);
-                var resolved = MarkdownImageReference.ResolveImagePath(raw, baseDirectory ?? string.Empty);
-                if (resolved is null)
-                {
-                    var label = string.IsNullOrWhiteSpace(alt) ? raw : alt;
-                    return $"[已拦截图片：{EscapeBracketText(label)}]";
-                }
-
-                if (resolved.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                    resolved.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (seenRemote.Add(resolved))
-                    {
-                        remoteImages.Add(resolved);
-                    }
-
-                    var label = string.IsNullOrWhiteSpace(alt) ? resolved : alt;
-                    return $"[🌐 远程图片（点击在浏览器打开）：{EscapeBracketText(label)}]({resolved})";
-                }
-
-                if (seenLocal.Add(resolved))
-                {
-                    localImages.Add(resolved);
-                }
-
-                var fileLabel = string.IsNullOrWhiteSpace(alt) ? Path.GetFileName(resolved) : alt;
-                return $"[🖼 本地图片预览：{EscapeBracketText(fileLabel)}]";
-            });
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return segment;
-        }
-    }
-
     private static string ExtractImageTarget(string raw)
     {
         var trimmed = raw.Trim();
         if (trimmed.StartsWith('<'))
         {
-            var closeIndex = trimmed.IndexOf('>');
+            var closeIndex = FindUnescapedChar(trimmed, '>', 1);
             return closeIndex > 0 ? trimmed[..(closeIndex + 1)] : trimmed;
         }
 
@@ -394,7 +798,7 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
             if (char.IsWhiteSpace(trimmed[i]))
             {
                 var rest = trimmed[i..].TrimStart();
-                if (rest.StartsWith('"') || rest.StartsWith('\''))
+                if (rest.StartsWith('"') || rest.StartsWith('\'') || rest.StartsWith('('))
                 {
                     return trimmed[..i];
                 }
@@ -404,8 +808,44 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         return trimmed;
     }
 
-    private static string EscapeBracketText(string value) =>
-        value.Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+    private static int FindUnescapedChar(string text, char target, int startIndex)
+    {
+        var i = startIndex;
+        while (i < text.Length)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (text[i] == target)
+            {
+                return i;
+            }
+
+            i++;
+        }
+
+        return -1;
+    }
+
+    private static string SanitizeLabel(string value)
+    {
+        var singleLine = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        var builder = new StringBuilder(singleLine.Length);
+        foreach (var ch in singleLine)
+        {
+            if (ch is '\\' or '[' or ']' or '(' or ')' or '!' or '<' or '>')
+            {
+                builder.Append('\\');
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -521,7 +961,9 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
     {
         foreach (var border in this.GetVisualDescendants().OfType<Border>())
         {
-            if (border.Classes.Contains("CodeBlock") && !border.Classes.Contains(CodeBlockHostClass))
+            if (border.Classes.Contains("CodeBlock") &&
+                !border.Classes.Contains(CodeBlockHostClass) &&
+                border.Child is not null)
             {
                 return true;
             }
@@ -603,18 +1045,25 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
 
             copyButton.Click += async (_, _) =>
             {
-                var codeText = ExtractCodeBlockText(border);
-                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-                if (clipboard is not null)
+                try
                 {
-                    var transfer = new DataTransfer();
-                    transfer.Add(DataTransferItem.CreateText(codeText));
-                    await clipboard.SetDataAsync(transfer);
-                }
+                    var codeText = ExtractCodeBlockText(border);
+                    var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                    if (clipboard is not null)
+                    {
+                        var transfer = new DataTransfer();
+                        transfer.Add(DataTransferItem.CreateText(codeText));
+                        await clipboard.SetDataAsync(transfer);
+                    }
 
-                copyButton.Content = "已复制";
-                await Task.Delay(1500);
-                copyButton.Content = "复制";
+                    copyButton.Content = "已复制";
+                    await Task.Delay(1500);
+                    copyButton.Content = "复制";
+                }
+                catch (Exception)
+                {
+                    copyButton.Content = "复制";
+                }
             };
 
             border.Child = null;

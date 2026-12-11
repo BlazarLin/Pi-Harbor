@@ -76,9 +76,9 @@ internal static class CrossPlatformFoundationTests
     {
         var userMatch = new ChatItemViewModel(ChatItemKind.User, "请检查 needle 配置");
         var userMiss = new ChatItemViewModel(ChatItemKind.User, "无关用户消息");
-        var thinkingMatch = new ChatItemViewModel(ChatItemKind.Thinking, "分析 NEEDLE 路径");
-        var toolMiss = new ChatItemViewModel(ChatItemKind.Tool, "无关工具输出");
-        var toolMatch = new ChatItemViewModel(ChatItemKind.Tool, "读取 needle.json") { Title = "read — needle.json" };
+        var thinkingMatch = new ChatItemViewModel(ChatItemKind.Thinking, "分析 NEEDLE 路径") { IsExpanded = false };
+        var toolMiss = new ChatItemViewModel(ChatItemKind.Tool, "无关工具输出") { IsExpanded = false };
+        var toolMatch = new ChatItemViewModel(ChatItemKind.Tool, "读取 needle.json") { Title = "read — needle.json", IsExpanded = false };
         var activityGroup = new ChatItemViewModel(ChatItemKind.ActivityGroup, string.Empty) { IsExpanded = false };
         activityGroup.Children.Add(thinkingMatch);
         activityGroup.Children.Add(toolMiss);
@@ -102,6 +102,7 @@ internal static class CrossPlatformFoundationTests
         AssertEx.Equal("2/4", coordinator.CountText, "跳转到第 2 项后计数应为 2/4");
         AssertEx.False(userMatch.IsHighlighted, "前一项高亮必须清除");
         AssertEx.True(thinkingMatch.IsHighlighted, "当前思考子项必须高亮");
+        AssertEx.True(thinkingMatch.IsExpanded, "命中的思考子项必须自动展开");
         AssertEx.True(activityGroup.IsExpanded, "命中折叠分组内的子项时必须自动展开父分组");
 
         var third = coordinator.Move(1);
@@ -109,6 +110,7 @@ internal static class CrossPlatformFoundationTests
         AssertEx.Equal("3/4", coordinator.CountText, "计数应为 3/4");
         AssertEx.False(thinkingMatch.IsHighlighted, "思考子项高亮应清除");
         AssertEx.True(toolMatch.IsHighlighted, "工具子项必须高亮");
+        AssertEx.True(toolMatch.IsExpanded, "命中的工具子项必须自动展开");
 
         var fourth = coordinator.Move(1);
         AssertEx.True(ReferenceEquals(assistantMatch, fourth), "Move(+1) 应跳转到助手回复");
@@ -152,6 +154,15 @@ internal static class CrossPlatformFoundationTests
 
         coordinator.Search(items, "   ");
         AssertEx.Equal(string.Empty, coordinator.CountText, "空白检索词 CountText 应为空字符串");
+
+        var topThinking = new ChatItemViewModel(ChatItemKind.Thinking, "顶层 needle 思考") { IsExpanded = false };
+        var topTool = new ChatItemViewModel(ChatItemKind.Tool, "顶层 needle 工具") { IsExpanded = false };
+        coordinator.Search([topThinking, topTool], "needle");
+        AssertEx.True(ReferenceEquals(topThinking, coordinator.CurrentMatch) && topThinking.IsExpanded,
+            "顶层折叠 Thinking 命中时必须自动展开");
+        coordinator.Move(1);
+        AssertEx.True(ReferenceEquals(topTool, coordinator.CurrentMatch) && topTool.IsExpanded,
+            "顶层折叠 Tool 命中时必须自动展开");
     }
 
     [TestCase("TEST-60C", "MainViewModel 在活动会话变化与切换会话时正确转发 CanReload/IsBusy/PendingCountText")]

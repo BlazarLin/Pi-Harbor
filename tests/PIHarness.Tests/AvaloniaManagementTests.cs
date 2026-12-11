@@ -219,6 +219,19 @@ internal static class AvaloniaManagementTests
         AssertEx.Equal(2020d, validSecondary.X, "有效副屏位置应保留在副屏");
         AssertEx.Equal(80d, validSecondary.Y, "有效副屏 Y 应保留");
 
+        var mixedDpiPrimary = new WindowRect(0, 0, 1920, 1080);
+        var mixedDpiSecondary = new WindowRect(1920, 0, 3840, 2160);
+        var mixedDpiRestored = WindowBoundsHelper.ClampToWorkAreas(
+            new WindowRect(2000, 100, 1800, 1200),
+            [mixedDpiPrimary, mixedDpiSecondary],
+            mixedDpiPrimary,
+            minWidth: 1440,
+            minHeight: 960);
+        AssertEx.Equal(2000d, mixedDpiRestored.X, "混合 DPI 副屏物理坐标 X=2000 必须保留在副屏");
+        AssertEx.Equal(100d, mixedDpiRestored.Y, "混合 DPI 副屏物理坐标 Y=100 必须保留在副屏");
+        AssertEx.Equal(1800d, mixedDpiRestored.Width, "混合 DPI 副屏物理宽度必须完整保留");
+        AssertEx.Equal(1200d, mixedDpiRestored.Height, "混合 DPI 副屏物理高度必须完整保留");
+
         var nonFinite = WindowBoundsHelper.ClampToWorkAreas(
             new WindowRect(double.NaN, double.NegativeInfinity, -10, double.PositiveInfinity),
             [primary],
@@ -281,6 +294,8 @@ internal static class AvaloniaManagementTests
         AssertEx.True(managementCode.Contains("SetTrayShutdownMode(false)", StringComparison.Ordinal), "无托盘时必须关闭显式托盘 ShutdownMode");
 
         var mainWindowCode = File.ReadAllText(AvaloniaSourcePath("MainWindow.axaml.cs"));
+        AssertEx.True(mainWindowCode.Contains("args.CloseReason == WindowCloseReason.WindowClosing", StringComparison.Ordinal),
+            "OnClosing 仅允许用户关闭窗口时隐藏到托盘，不得拦截应用/系统关闭");
         AssertEx.True(mainWindowCode.Contains("WindowBoundsHelper.ShouldHideToTray", StringComparison.Ordinal), "OnClosing 必须走 WindowBoundsHelper.ShouldHideToTray 守卫");
         AssertEx.True(mainWindowCode.Contains("_shutdownStarted", StringComparison.Ordinal) && mainWindowCode.Contains("_shutdownComplete", StringComparison.Ordinal),
             "OnClosing 必须维护 _shutdownStarted 与 _shutdownComplete 幂等状态机");

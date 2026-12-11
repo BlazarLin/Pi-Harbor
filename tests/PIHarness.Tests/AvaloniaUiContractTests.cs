@@ -178,6 +178,9 @@ internal static class AvaloniaUiContractTests
         AssertEx.True(conversationCode.Contains("ScrollChanged -= OnMessageScrollChanged", StringComparison.Ordinal), "更换 ScrollViewer 时必须退订旧事件");
         AssertEx.True(conversationCode.Contains("_scrollCoordinator.OnViewportPositionChanged", StringComparison.Ordinal), "ScrollChanged 必须同步视口距底距离到 ChatScrollCoordinator");
         AssertEx.True(conversationCode.Contains("_scrollCoordinator.ShouldFollowExtentChange", StringComparison.Ordinal), "Extent 增长时必须尊重 ShouldFollowExtentChange 决定是否自动滚底");
+        AssertEx.True(conversationCode.Contains("if (!string.IsNullOrEmpty(FindBox.Text))", StringComparison.Ordinal) &&
+                      conversationCode.Contains("RunFind();", StringComparison.Ordinal),
+            "OpenFindBar 在 FindBox.Text 非空时必须重新执行 RunFind 刷新匹配结果");
     }
 
     [TestCase("TEST-61D", "960px 最小窗口顶栏预算不溢出且侧栏与字体满足跨平台中文显示契约")]

@@ -194,6 +194,50 @@ internal static class AvaloniaComposerAndMarkdownTests
             "必须支持 Esc 分级关闭补全弹窗、查找栏与 Overview");
     }
 
+    [TestCase("TEST-63E", "Markdown 清洗器抵御尖括号越狱、多行图片、深层嵌套括号、4 空格伪围栏与带 info 闭合围栏")]
+    public static void MarkdownSanitizerResistsAdversarialBypassPatterns()
+    {
+        using var directory = new TemporaryDirectory();
+
+        var breakout = HarborMarkdownScrollViewer.SanitizeMarkdownAndExtractImages(
+            "![breakout](<https://attacker.example/foo)![evil](https://attacker.example/leak.png>)",
+            directory.Path);
+        AssertEx.False(breakout.SanitizedMarkdown.Contains("![", StringComparison.Ordinal),
+            "尖括号 URL 内的右括号不得导致后续恶意图片语法逃逸");
+
+        var multiline = HarborMarkdownScrollViewer.SanitizeMarkdownAndExtractImages(
+            "![alt\n](https://attacker.example/multiline.png)\n\n![alt](\nhttps://attacker.example/multiline2.png\n)",
+            directory.Path);
+        AssertEx.False(multiline.SanitizedMarkdown.Contains("![", StringComparison.Ordinal),
+            "跨行 Markdown 图片语法必须被完整清洗，不得残留 ![]()");
+        AssertEx.True(multiline.RemoteImageUrls.Contains("https://attacker.example/multiline.png"),
+            "跨行远程图片 URL 应被识别并降级为链接");
+
+        var nested = HarborMarkdownScrollViewer.SanitizeMarkdownAndExtractImages(
+            "![nested](https://attacker.example/a(b(c)).png)",
+            directory.Path);
+        AssertEx.False(nested.SanitizedMarkdown.Contains("![", StringComparison.Ordinal),
+            "嵌套两层以上括号的 URL 不得绕过图片清洗");
+        AssertEx.True(nested.RemoteImageUrls.Contains("https://attacker.example/a(b(c)).png"),
+            "嵌套括号远程图片 URL 应完整提取并清洗");
+
+        var indentedSpoof = HarborMarkdownScrollViewer.SanitizeMarkdownAndExtractImages(
+            "    ```\n![indented](https://attacker.example/x.png)",
+            directory.Path);
+        AssertEx.False(indentedSpoof.SanitizedMarkdown.Contains("![", StringComparison.Ordinal),
+            "4 空格缩进不是 CommonMark 围栏，后续图片必须被清洗");
+        AssertEx.True(indentedSpoof.RemoteImageUrls.Contains("https://attacker.example/x.png"),
+            "4 空格伪围栏后的远程图片应被识别并降级");
+
+        var closingInfoFence = HarborMarkdownScrollViewer.SanitizeMarkdownAndExtractImages(
+            "~~~~\ncode\n~~~~info\n![after](https://attacker.example/y.png)\n~~~~",
+            directory.Path);
+        AssertEx.True(closingInfoFence.SanitizedMarkdown.Contains("![after](https://attacker.example/y.png)", StringComparison.Ordinal),
+            "带 info 字符串的 ~~~~info 不得提前闭合围栏，围栏内代码应原样保留");
+        AssertEx.Equal(0, closingInfoFence.RemoteImageUrls.Count,
+            "围栏内部的图片示例不得被当成真实远程图片提取");
+    }
+
     private static XElement FindElementByName(XDocument document, string localName, string name) =>
         document.Descendants().Single(element =>
             element.Name.LocalName == localName &&

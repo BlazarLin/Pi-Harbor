@@ -155,6 +155,11 @@ public sealed class ConversationFindCoordinator
             owner.IsExpanded = true;
         }
 
+        if (match.Kind is ChatItemKind.Thinking or ChatItemKind.Tool)
+        {
+            match.IsExpanded = true;
+        }
+
         match.IsHighlighted = true;
         _highlightedItem = match;
     }

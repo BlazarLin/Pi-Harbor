@@ -301,15 +301,22 @@ public partial class MainWindow
     {
         if (sender is MenuItem { Tag: ChatItemViewModel item })
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is not null)
+            try
             {
-                var transfer = new DataTransfer();
-                transfer.Add(DataTransferItem.CreateText(item.Text));
-                await clipboard.SetDataAsync(transfer);
-            }
+                var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+                if (clipboard is not null)
+                {
+                    var transfer = new DataTransfer();
+                    transfer.Add(DataTransferItem.CreateText(item.Text));
+                    await clipboard.SetDataAsync(transfer);
+                }
 
-            _viewModel.ReportRecoverableError("已复制该条消息全文。");
+                _viewModel.ReportRecoverableError("已复制该条消息全文。");
+            }
+            catch (Exception error)
+            {
+                _viewModel.ReportRecoverableError($"复制失败：{error.Message}");
+            }
         }
     }
 
@@ -376,6 +383,10 @@ public partial class MainWindow
         FindPanel.IsVisible = true;
         FindBox.Focus();
         FindBox.SelectAll();
+        if (!string.IsNullOrEmpty(FindBox.Text))
+        {
+            RunFind();
+        }
     }
 
     private void CloseFindBar()
