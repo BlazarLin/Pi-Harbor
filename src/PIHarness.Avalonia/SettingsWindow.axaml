@@ -1,0 +1,59 @@
+<!-- Created: 2026-12-11; Purpose: Cross-platform shell preferences dialog matching the Pi Harbor dark palette. -->
+<Window x:Class="PIHarness.Avalonia.SettingsWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pi Harbor 设置"
+        Width="500" SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, WenQuanYi Micro Hei, Inter"
+        FontSize="13">
+    <StackPanel Margin="22,18" Spacing="6">
+        <TextBlock Text="行为偏好" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6" />
+
+        <CheckBox x:Name="CloseToTrayCheck"
+                  Content="关闭窗口时最小化到系统托盘（托盘菜单可退出）" />
+        <TextBlock Text="在不支持系统托盘的 Linux 桌面（如未启用 AppIndicator 的 GNOME）将自动降级为直接关闭窗口。"
+                   FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                   Margin="26,-2,0,4" TextWrapping="Wrap" />
+
+        <CheckBox x:Name="ToastCheck"
+                  Content="后台会话完成或失败时发送系统通知" />
+
+        <CheckBox x:Name="FlashCheck"
+                  Content="后台会话完成或失败时提醒 / 闪烁任务栏图标" />
+
+        <CheckBox x:Name="HotkeyCheck"
+                  Content="全局热键 Ctrl+Alt+P 呼出 / 隐藏主窗口" />
+        <TextBlock Text="Linux 环境下全局热键仅在 X11 会话可用；Wayland 会话下将自动跳过。"
+                   FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                   Margin="26,-2,0,4" TextWrapping="Wrap" />
+
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Spacing="8">
+            <TextBlock Text="后台会话空闲自动回收（分钟，0 表示不回收）："
+                       VerticalAlignment="Center" />
+            <TextBox x:Name="IdleRecycleBox" Classes="harbor"
+                     Width="72" Padding="6,4"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <TextBlock Text="回收仅针对未读且空闲的后台会话；重新打开时会话历史会从本地文件重新加载（范围 0 ~ 240）。"
+                   FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                   Margin="0,2,0,0" TextWrapping="Wrap" />
+
+        <TextBlock x:Name="ValidationErrorText"
+                   Foreground="{DynamicResource ErrorBrush}"
+                   FontSize="12" TextWrapping="Wrap"
+                   IsVisible="False" Margin="0,4,0,0" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0" Spacing="10">
+            <Button x:Name="CancelButton" Classes="flat" Content="取消"
+                    Padding="14,7" Click="OnCancelClick" />
+            <Button x:Name="SaveButton" Classes="accent" Content="保存"
+                    Padding="16,7" Click="OnSaveClick" />
+        </StackPanel>
+    </StackPanel>
+</Window>

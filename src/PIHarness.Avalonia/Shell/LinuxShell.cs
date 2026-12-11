@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace PIHarness.Avalonia.Shell;
 
-internal sealed class LinuxShell : IDisposable
+public sealed class LinuxShell : IDisposable
 {
     // 与 pi-harbor.desktop 同名，Dock 才能把角标贴到正确的图标上。
     private const string DesktopEntryId = "pi-harbor.desktop";
@@ -188,6 +188,66 @@ internal sealed class LinuxShell : IDisposable
             _activeNotification = null;
         }
 
+    }
+
+    /// <summary>探测当前 Linux 会话是否注册了 StatusNotifierWatcher 系统托盘服务。</summary>
+    public static async Task<bool> IsTrayAvailableAsync(CancellationToken cancellationToken = default)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return false;
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(800));
+        Process? process = null;
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "gdbus",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            foreach (var argument in new[]
+                     {
+                         "call", "--session",
+                         "--dest", "org.freedesktop.DBus",
+                         "--object-path", "/org/freedesktop/DBus",
+                         "--method", "org.freedesktop.DBus.NameHasOwner",
+                         "org.kde.StatusNotifierWatcher",
+                     })
+            {
+                startInfo.ArgumentList.Add(argument);
+            }
+
+            process = Process.Start(startInfo);
+            if (process is null)
+            {
+                return false;
+            }
+
+            var output = await process.StandardOutput.ReadToEndAsync(timeoutCts.Token).ConfigureAwait(false);
+            _ = await process.StandardError.ReadToEndAsync(timeoutCts.Token).ConfigureAwait(false);
+            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            return process.ExitCode == 0 && output.Contains("true", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception error) when (error is OperationCanceledException or System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            if (process is not null)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (Exception killError) when (killError is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+            }
+
+            return false;
+        }
+        finally
+        {
+            process?.Dispose();
+        }
     }
 
     /// <summary>执行外部命令并返回是否成功（退出码 0）；缺失命令视为失败。</summary>

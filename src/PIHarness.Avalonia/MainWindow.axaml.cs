@@ -35,6 +35,10 @@ public partial class MainWindow : Window
     private X11Attention? _attention;
     private X11Hotkey? _hotkey;
 
+    private static bool IsQaMode => Environment.GetCommandLineArgs().Any(argument =>
+        argument.StartsWith("--qa-", StringComparison.Ordinal) ||
+        argument.StartsWith("--capture-", StringComparison.Ordinal));
+
     private static string? ReadCommandLineOption(string option)
     {
         var args = Environment.GetCommandLineArgs();
@@ -211,26 +215,14 @@ public partial class MainWindow : Window
         Activate();
     }
 
-    private void OnOpenProjectFolderClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not MenuItem { Tag: string cwd } || string.IsNullOrWhiteSpace(cwd))
-        {
-            return;
-        }
-
-        try
-        {
-            Process.Start(FolderLauncher.CreateStartInfo(cwd));
-        }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException or IOException)
-        {
-            _viewModel.ReportRecoverableError($"打开目录失败：{error.Message}");
-        }
-    }
-
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         await _viewModel.InitializeAsync();
+        if (!IsQaMode)
+        {
+            RestoreWindowLayout();
+            await InitializeTrayAsync();
+        }
         if (OperatingSystem.IsLinux())
         {
             _attention = X11Attention.TryOpen();
@@ -398,130 +390,6 @@ public partial class MainWindow : Window
         #pragma warning disable CS0618
         bitmap.Save(stream);
         #pragma warning restore CS0618
-    }
-
-    // ---- Sidebar interactions ----
-
-    private async void OnNewSessionClick(object? sender, RoutedEventArgs args)
-    {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-        {
-            Title = "选择 pi 项目文件夹",
-            AllowMultiple = false,
-        });
-        if (folders.Count > 0)
-        {
-            await _viewModel.CreateSessionAsync(folders[0].Path.LocalPath);
-            PromptBox.Focus();
-        }
-    }
-
-    private async void OnNewDefaultSessionClick(object? sender, RoutedEventArgs args)
-    {
-        try
-        {
-            await _viewModel.CreateDefaultSessionAsync();
-            PromptBox.Focus();
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            _viewModel.ReportRecoverableError($"创建默认工作目录失败：{error.Message}");
-        }
-    }
-
-    private void OnClearSearchClick(object? sender, RoutedEventArgs args)
-    {
-        _viewModel.SearchText = "";
-        GlobalSearchBox.Focus();
-    }
-
-    private void OnGlobalSearchKeyDown(object? sender, KeyEventArgs args)
-    {
-        if (args.Key == Key.Escape)
-        {
-            _viewModel.SearchText = "";
-            args.Handled = true;
-        }
-        else if (args.Key == Key.Enter)
-        {
-            args.Handled = true;
-            _ = _viewModel.SearchNowAsync();
-        }
-    }
-
-    private async void OnSessionItemClick(object? sender, PointerReleasedEventArgs args)
-    {
-        if (sender is Control { DataContext: SessionItemViewModel sessionItem } && _viewModel.CanSwitchSession)
-        {
-            await _viewModel.OpenSessionAsync(sessionItem.Session);
-            PromptBox.Focus();
-        }
-    }
-
-    private void OnToggleGroupClick(object? sender, PointerReleasedEventArgs args)
-    {
-        if (sender is Control { DataContext: ProjectGroupViewModel group })
-        {
-            group.IsExpanded = !group.IsExpanded;
-        }
-        else if (sender is Control { DataContext: RecentSessionsGroupViewModel recent })
-        {
-            recent.IsExpanded = !recent.IsExpanded;
-        }
-    }
-
-    private async void OnSearchResultSelected(object? sender, SelectionChangedEventArgs args)
-    {
-        if (args.AddedItems.Count > 0 && args.AddedItems[0] is SessionSearchItemViewModel result && _viewModel.CanSwitchSession)
-        {
-            await _viewModel.OpenSessionAsync(result.Session);
-        }
-    }
-
-    private async void OnRenameSessionClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not MenuItem { Tag: SessionSummary session })
-        {
-            return;
-        }
-
-        var dialog = new RenameDialogWindow(session.Title);
-        if (await dialog.ShowDialog<bool?>(this) == true)
-        {
-            try
-            {
-                await _viewModel.RenameSessionAsync(session, dialog.NewName);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                _viewModel.ReportRecoverableError($"重命名失败：{error.Message}");
-            }
-        }
-    }
-
-    private async void OnToggleStarClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is MenuItem { Tag: SessionSummary session })
-        {
-            try
-            {
-                await _viewModel.ToggleStarAsync(session);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                _viewModel.ReportRecoverableError($"保存重点关注标记失败：{error.Message}");
-            }
-        }
-    }
-
-    private async void OnArchiveSessionClick(object? sender, RoutedEventArgs args)
-    {
-        if (sender is not MenuItem { Tag: SessionSummary session })
-        {
-            return;
-        }
-
-        await _viewModel.SetArchivedAsync([session], !_viewModel.IsArchived(session));
     }
 
     // ---- Image attachments & composer ----
@@ -709,8 +577,74 @@ public partial class MainWindow : Window
         return false;
     }
 
+    protected override async void OnClosing(WindowClosingEventArgs args)
+    {
+        base.OnClosing(args);
+        if (_shutdownComplete)
+        {
+            return;
+        }
+
+        if (!_forceExit &&
+            WindowBoundsHelper.ShouldHideToTray(_viewModel.CloseToTrayEnabled, _isTrayAvailable, IsQaMode) &&
+            !_shutdownStarted)
+        {
+            args.Cancel = true;
+            Hide();
+            return;
+        }
+
+        args.Cancel = true;
+        if (_shutdownStarted)
+        {
+            return;
+        }
+
+        _shutdownStarted = true;
+        _activityTimer.Stop();
+        _spinnerTimer.Stop();
+
+        if (!IsQaMode)
+        {
+            var layout = CaptureWindowLayout();
+            try
+            {
+                await _viewModel.SaveWindowLayoutAsync(layout);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        Hide();
+
+        try
+        {
+            await _viewModel.ShutdownAsync();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            ReleaseTray();
+            _shutdownComplete = true;
+            if (Application.Current is App app)
+            {
+                app.SetTrayShutdownMode(false);
+                Close();
+                app.RequestShutdown();
+            }
+            else
+            {
+                Close();
+            }
+        }
+    }
+
     protected override void OnClosed(EventArgs args)
     {
+        ReleaseTray();
         _hotkey?.Dispose();
         _hotkey = null;
         _attention?.Dispose();
