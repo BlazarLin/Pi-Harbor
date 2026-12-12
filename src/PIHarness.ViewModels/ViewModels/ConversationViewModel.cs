@@ -66,6 +66,66 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
     public BulkObservableCollection<ChatItemViewModel> Messages { get; } = [];
     public ObservableCollection<ImageAttachmentViewModel> Attachments { get; } = [];
     public ObservableCollection<FileReferenceViewModel> FileReferences { get; } = [];
+    public ObservableCollection<QuotedSnippetViewModel> QuotedSnippets { get; } = [];
+    public bool HasQuotedSnippets => QuotedSnippets.Count > 0;
+
+    public QuotedSnippetViewModel? AddQuotedSnippet(string text)
+    {
+        var normalized = text.ReplaceLineEndings("\n").Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        var existing = QuotedSnippets.FirstOrDefault(item => string.Equals(item.FullText, normalized, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var snippet = new QuotedSnippetViewModel(Guid.NewGuid().ToString("N"), normalized);
+        QuotedSnippets.Add(snippet);
+        OnPropertyChanged(nameof(HasQuotedSnippets));
+        OnPropertyChanged(nameof(CanSend));
+        SendCommand.RaiseCanExecuteChanged();
+        return snippet;
+    }
+
+    public void RemoveQuotedSnippet(QuotedSnippetViewModel snippet)
+    {
+        if (QuotedSnippets.Remove(snippet))
+        {
+            OnPropertyChanged(nameof(HasQuotedSnippets));
+            OnPropertyChanged(nameof(CanSend));
+            SendCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public void ClearQuotedSnippets()
+    {
+        if (QuotedSnippets.Count == 0)
+        {
+            return;
+        }
+
+        QuotedSnippets.Clear();
+        OnPropertyChanged(nameof(HasQuotedSnippets));
+        OnPropertyChanged(nameof(CanSend));
+        SendCommand.RaiseCanExecuteChanged();
+    }
+
+    public string ComposeMessageWithQuotes(string expandedInput)
+    {
+        if (QuotedSnippets.Count == 0)
+        {
+            return expandedInput;
+        }
+
+        var quoteBlocks = string.Join("\n\n", QuotedSnippets.Select(q => q.ToMarkdownQuote()));
+        return string.IsNullOrWhiteSpace(expandedInput)
+            ? quoteBlocks
+            : $"{quoteBlocks}\n\n{expandedInput}";
+    }
     private int _fileReferenceSequence;
     public string AddFileReference(string name, string originalText)
     {
@@ -172,7 +232,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
     public bool CanSend =>
         !_isSending &&
-        (!string.IsNullOrWhiteSpace(InputText) || Attachments.Count > 0) &&
+        (!string.IsNullOrWhiteSpace(InputText) || Attachments.Count > 0 || QuotedSnippets.Count > 0) &&
         (State == ChatSessionState.Ready || (State == ChatSessionState.Streaming && CanEditComposer));
 
     /// <summary>Messages typed while the turn is streaming; they are sent automatically once it settles.</summary>
@@ -357,13 +417,14 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             return;
         }
 
-        var message = ExpandFileReferences(InputText).Trim();
-        if (message.Equals("/reload", StringComparison.OrdinalIgnoreCase) && Attachments.Count == 0)
+        var expanded = ExpandFileReferences(InputText).Trim();
+        if (expanded.Equals("/reload", StringComparison.OrdinalIgnoreCase) && Attachments.Count == 0 && QuotedSnippets.Count == 0)
         {
             InputText = string.Empty;
             await ReloadAsync();
             return;
         }
+        var message = ComposeMessageWithQuotes(expanded);
         var images = Attachments.ToArray();
         if (message.Length == 0) message = "请分析这些图片。";
         await DispatchPromptAsync(client, message, images).ConfigureAwait(false);
@@ -371,7 +432,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
 
     private Task EnqueuePendingAsync()
     {
-        var message = ExpandFileReferences(InputText).Trim();
+        var message = ComposeMessageWithQuotes(ExpandFileReferences(InputText).Trim());
         var images = Attachments.ToArray();
         if (message.Length == 0) message = "请分析这些图片。";
         var queuedItem = new ChatItemViewModel(ChatItemKind.Queued, message) { Images = images };
@@ -383,6 +444,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
             InputText = string.Empty;
             Attachments.Clear();
             FileReferences.Clear();
+            ClearQuotedSnippets();
             OnPropertyChanged(nameof(PendingCountText));
             StatusText = $"已排队 {_pendingQueue.Count} 条，当前回答结束后自动发送";
         });
@@ -474,6 +536,7 @@ public sealed partial class ConversationViewModel : ObservableObject, IAsyncDisp
                 InputText = string.Empty;
                 Attachments.Clear();
                 FileReferences.Clear();
+                ClearQuotedSnippets();
             }).ConfigureAwait(false);
             // An extension can handle a command without starting an agent turn.
             if (message.StartsWith('/'))

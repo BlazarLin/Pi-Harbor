@@ -67,6 +67,7 @@ public partial class MainWindow
 
     private void OnActiveConversationChanged()
     {
+        HideSelectionFloatBar();
         _suppressModelSelectionChanged = true;
         try
         {
@@ -117,6 +118,7 @@ public partial class MainWindow
 
     private void OnMessagePointerWheelChanged(object? sender, PointerWheelEventArgs args)
     {
+        HideSelectionFloatBar();
         _programmaticScrollUntilUtc = DateTimeOffset.MinValue;
         _scrollCoordinator.OnUserWheel((int)(args.Delta.Y * 120));
         if (args.Delta.Y > 0)
@@ -337,12 +339,7 @@ public partial class MainWindow
     {
         if (sender is MenuItem { Tag: ChatItemViewModel item })
         {
-            var quoted = string.Join("\n", item.Text.Split('\n').Select(line => "> " + line)) + "\n\n";
-            _viewModel.InputText = string.IsNullOrWhiteSpace(_viewModel.InputText)
-                ? quoted
-                : quoted + _viewModel.InputText;
-            PromptBox.Focus();
-            PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
+            QuoteSelectedTextToComposer(item.Text);
         }
     }
 

@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         InitializeConversationSurface();
         InitializeComposer();
         MessageList.AddHandler(InputElement.PointerPressedEvent, OnMessageListPreviewPointerPressed, RoutingStrategies.Tunnel);
+        MessageList.AddHandler(InputElement.PointerReleasedEvent, OnMessageListPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(InputElement.KeyDownEvent, OnWindowPreviewKeyDown, RoutingStrategies.Tunnel);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ConversationAttention += OnConversationAttention;
@@ -183,7 +184,12 @@ public partial class MainWindow : Window
         }
         else if (args.Key == Key.Escape && args.KeyModifiers == KeyModifiers.None)
         {
-            if (CompletionPanel.IsVisible)
+            if (SelectionQuoteFloatBar.IsVisible)
+            {
+                HideSelectionFloatBar();
+                args.Handled = true;
+            }
+            else if (CompletionPanel.IsVisible)
             {
                 CloseCompletion();
                 args.Handled = true;
@@ -665,7 +671,110 @@ public partial class MainWindow : Window
         if (args.GetCurrentPoint(MessageList).Properties.IsRightButtonPressed)
         {
             _pendingSelectedQuoteText = ExtractSelectionFromRoot(MessageList);
+            HideSelectionFloatBar();
+            return;
         }
+
+        if (args.GetCurrentPoint(MessageList).Properties.IsLeftButtonPressed)
+        {
+            HideSelectionFloatBar();
+        }
+    }
+
+    private void OnMessageListPointerReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (args.InitialPressMouseButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        var pointerPos = args.GetPosition(SelectionOverlayCanvas);
+        Dispatcher.UIThread.Post(() =>
+        {
+            var selected = ExtractSelectionFromRoot(MessageList);
+            if (string.IsNullOrWhiteSpace(selected))
+            {
+                HideSelectionFloatBar();
+                return;
+            }
+
+            _pendingSelectedQuoteText = selected;
+            ShowSelectionFloatBar(pointerPos);
+        }, DispatcherPriority.Input);
+    }
+
+    private void ShowSelectionFloatBar(Point pointerPos)
+    {
+        var canvasW = SelectionOverlayCanvas.Bounds.Width;
+        var canvasH = SelectionOverlayCanvas.Bounds.Height;
+        const double estimatedW = 132;
+        const double estimatedH = 34;
+
+        var left = Math.Clamp(pointerPos.X - estimatedW / 2.0, 12, Math.Max(12, canvasW - estimatedW - 12));
+        var top = pointerPos.Y - estimatedH - 12;
+        if (top < 8)
+        {
+            top = Math.Min(pointerPos.Y + 14, Math.Max(8, canvasH - estimatedH - 8));
+        }
+
+        Canvas.SetLeft(SelectionQuoteFloatBar, left);
+        Canvas.SetTop(SelectionQuoteFloatBar, top);
+        SelectionQuoteFloatBar.IsVisible = true;
+    }
+
+    internal void HideSelectionFloatBar()
+    {
+        SelectionQuoteFloatBar.IsVisible = false;
+    }
+
+    private void OnFloatQuoteSelectionClick(object? sender, RoutedEventArgs args)
+    {
+        var selected = string.IsNullOrWhiteSpace(_pendingSelectedQuoteText)
+            ? ExtractSelectionFromRoot(MessageList)
+            : _pendingSelectedQuoteText;
+        HideSelectionFloatBar();
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            QuoteSelectedTextToComposer(selected);
+        }
+    }
+
+    private async void OnFloatCopySelectionClick(object? sender, RoutedEventArgs args)
+    {
+        var selected = string.IsNullOrWhiteSpace(_pendingSelectedQuoteText)
+            ? ExtractSelectionFromRoot(MessageList)
+            : _pendingSelectedQuoteText;
+        HideSelectionFloatBar();
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            return;
+        }
+
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                var transfer = new DataTransfer();
+                transfer.Add(DataTransferItem.CreateText(selected));
+                await clipboard.SetDataAsync(transfer);
+            }
+        }
+        catch (Exception error)
+        {
+            _viewModel.ReportRecoverableError($"复制选中内容失败：{error.Message}");
+        }
+    }
+
+    private void OnRemoveQuotedSnippetClick(object? sender, RoutedEventArgs args)
+    {
+        if (!_viewModel.CanEditComposer || sender is not Button { Tag: QuotedSnippetViewModel snippet })
+        {
+            return;
+        }
+
+        _viewModel.Active.RemoveQuotedSnippet(snippet);
+        PromptBox.Focus();
     }
 
     private void OnMessageContextMenuOpening(object? sender, CancelEventArgs args)
@@ -737,16 +846,13 @@ public partial class MainWindow : Window
 
     internal void QuoteSelectedTextToComposer(string text)
     {
-        var normalized = text.ReplaceLineEndings("\n").Trim();
-        if (string.IsNullOrWhiteSpace(normalized))
+        HideSelectionFloatBar();
+        if (_viewModel.Active.AddQuotedSnippet(text) is null)
         {
             return;
         }
 
-        var quoted = string.Join("\n", normalized.Split('\n').Select(line => "> " + line)) + "\n\n";
-        _viewModel.InputText = string.IsNullOrWhiteSpace(_viewModel.InputText)
-            ? quoted
-            : quoted + _viewModel.InputText;
+        _pendingSelectedQuoteText = string.Empty;
         PromptBox.Focus();
         PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
     }

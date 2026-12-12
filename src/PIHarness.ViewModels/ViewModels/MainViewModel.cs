@@ -92,6 +92,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public BulkObservableCollection<ChatItemViewModel> DisplayMessages => Active.DisplayMessages;
     public ObservableCollection<ImageAttachmentViewModel> Attachments => Active.Attachments;
     public ObservableCollection<FileReferenceViewModel> FileReferences => Active.FileReferences;
+    public ObservableCollection<QuotedSnippetViewModel> QuotedSnippets => Active.QuotedSnippets;
+    public bool HasQuotedSnippets => Active.HasQuotedSnippets;
     public ObservableCollection<ComposerSuggestion> SlashCommands => Active.SlashCommands;
     public ObservableCollection<ModelOptionViewModel> Models => Active.Models;
     public string CommandLoadStatus => Active.CommandLoadStatus;
@@ -280,7 +282,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private static readonly string[] ForwardedPropertyNames =
     [
-        nameof(Messages), nameof(DisplayMessages), nameof(Attachments), nameof(FileReferences), nameof(SlashCommands), nameof(Models), nameof(CommandLoadStatus),
+        nameof(Messages), nameof(DisplayMessages), nameof(Attachments), nameof(FileReferences), nameof(QuotedSnippets), nameof(HasQuotedSnippets), nameof(SlashCommands), nameof(Models), nameof(CommandLoadStatus),
         nameof(InputText), nameof(CurrentTitle), nameof(CurrentCwd), nameof(ModelText), nameof(SelectedModel),
         nameof(StatusText), nameof(CanEditComposer), nameof(SelectedSessionPath), nameof(State), nameof(CanSend), nameof(CanSwitchSession),
         nameof(CanChangeModel), nameof(IsStreaming), nameof(CanReconnect), nameof(CanReload), nameof(IsBusy), nameof(PendingCountText), nameof(EmptyConversationText),

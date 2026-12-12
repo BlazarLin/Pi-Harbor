@@ -906,7 +906,15 @@ public partial class MainWindow
             .OfType<MenuItem>()
             .Any(item => string.Equals(item.Header?.ToString(), "打开方式", StringComparison.Ordinal)) == true;
 
+        // Also verify dedicated composer quote placeholder block (separate from PromptBox text)
+        QuoteSelectedTextToComposer("N = f_line / H = 21839 / 4000 ≈ 5.46 帧/s");
+        await SettleUiAsync(80);
+        var quoteBlockVisible = QuotedSnippetsList.IsVisible && _viewModel.QuotedSnippets.Count == 1 && string.IsNullOrEmpty(_viewModel.InputText);
+
         await CaptureWindowAsync(Path.Combine(fullQaDir, "06-obsidian-inspector-and-files.png"));
+
+        _viewModel.Active.ClearQuotedSnippets();
+        await SettleUiAsync(40);
 
         ToggleInspectorPanel();
         await SettleUiAsync(60);
@@ -923,12 +931,13 @@ public partial class MainWindow
             hasDetectedFiles &&
             renderedFileCard is not null &&
             fileCardHasOpenWithMenu &&
+            quoteBlockVisible &&
             collapsedViaToggle &&
             expandedViaToggle;
         Record(
             "Check 7 (Obsidian Inspector, Output File Cards & Open-With Menu)",
             check7Ok,
-            $"InspectorVisible={inspectorVisibleWide}, LastDuration='{InspectorLastDurationText.Text}', TotalTokens='{InspectorTotalTokensText.Text}', DetectedFiles={_viewModel.DetectedOutputFiles.Count}, RenderedFileCard={renderedFileCard is not null}, OpenWithMenu={fileCardHasOpenWithMenu}, ToggleCollapse={collapsedViaToggle}, ToggleExpand={expandedViaToggle}");
+            $"InspectorVisible={inspectorVisibleWide}, LastDuration='{InspectorLastDurationText.Text}', TotalTokens='{InspectorTotalTokensText.Text}', DetectedFiles={_viewModel.DetectedOutputFiles.Count}, RenderedFileCard={renderedFileCard is not null}, OpenWithMenu={fileCardHasOpenWithMenu}, QuoteBlockVisible={quoteBlockVisible}, ToggleCollapse={collapsedViaToggle}, ToggleExpand={expandedViaToggle}");
 
         var allPassed = checks.All(c => c.Passed);
         var report = new StringBuilder();

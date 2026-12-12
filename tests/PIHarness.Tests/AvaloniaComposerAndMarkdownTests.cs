@@ -73,10 +73,10 @@ internal static class AvaloniaComposerAndMarkdownTests
         var assistantTemplate = FindKeyedTemplate(xamlDocument, "DataTemplate", "AssistantMessageTemplate");
         AssertEx.True(
             assistantTemplate.Descendants().Any(e => e.Name.LocalName == "Button" && e.Attribute("Click")?.Value == "OnCopyMessageButtonClick"),
-            "AssistantMessageTemplate 必须提供行内 复制 按钮");
-        AssertEx.True(
+            "AssistantMessageTemplate 必须提供悬停复制按钮");
+        AssertEx.False(
             assistantTemplate.Descendants().Any(e => e.Name.LocalName == "Button" && e.Attribute("Click")?.Value == "OnQuoteMessageButtonClick"),
-            "AssistantMessageTemplate 必须提供行内 引用 按钮");
+            "AssistantMessageTemplate 不应保留每条消息底部固定占位的引用按钮");
 
         var queuedTemplate = FindKeyedTemplate(xamlDocument, "DataTemplate", "QueuedMessageTemplate");
         AssertEx.True(
@@ -89,10 +89,11 @@ internal static class AvaloniaComposerAndMarkdownTests
                       mainCode.Contains("SetDataAsync", StringComparison.Ordinal),
             "OnCopyMessageButtonClick 必须使用 DataTransfer/SetDataAsync 写入剪贴板");
         AssertEx.False(mainCode.Contains("SetTextAsync", StringComparison.Ordinal), "MainWindow.axaml.cs 不得调用已过时的 SetTextAsync");
-        AssertEx.True(mainCode.Contains("OnQuoteMessageButtonClick", StringComparison.Ordinal) &&
+        AssertEx.True(mainCode.Contains("QuoteSelectedTextToComposer", StringComparison.Ordinal) &&
+                      mainCode.Contains("OnRemoveQuotedSnippetClick", StringComparison.Ordinal) &&
                       mainCode.Contains("OnRevokeQueuedButtonClick", StringComparison.Ordinal) &&
                       mainCode.Contains("_viewModel.RevokeQueuedMessage(item)", StringComparison.Ordinal),
-            "MainWindow.axaml.cs 必须实现引用与行内撤回处理器");
+            "MainWindow.axaml.cs 必须实现划选引用占位块与行内撤回处理器");
     }
 
     [TestCase("TEST-63C", "Markdown 图片安全清洗：本地相对路径解析、UNC/编码/非位图/危险协议拦截、远程外链阻断与代码块保护")]

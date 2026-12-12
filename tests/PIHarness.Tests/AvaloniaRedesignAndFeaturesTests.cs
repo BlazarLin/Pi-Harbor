@@ -373,8 +373,44 @@ internal static class AvaloniaRedesignAndFeaturesTests
 
         var mainCode = File.ReadAllText(AvaloniaSourcePath("MainWindow.axaml.cs"));
         AssertEx.True(mainCode.Contains("OnMessageListPreviewPointerPressed", StringComparison.Ordinal) &&
+                      mainCode.Contains("OnMessageListPointerReleased", StringComparison.Ordinal) &&
                       mainCode.Contains("QuoteSelectedTextToComposer", StringComparison.Ordinal),
-            "MainWindow 必须在右键按下 Tunnel 阶段缓存选中文本并支持引用到输入框");
+            "MainWindow 必须在划选释放与右键按下阶段支持引用到输入框占位块");
+    }
+
+    [TestCase("TEST-66E", "划选引用在输入框以独立占位块展示（不污染输入正文），发送时自动合并为引用块并清空")]
+    public static void ComposerQuotePlaceholderBlockComposesAndClearsCleanly()
+    {
+        var conversation = new ConversationViewModel("quote-test", () => throw new InvalidOperationException(), null);
+        AssertEx.False(conversation.HasQuotedSnippets, "初始不应存在引用占位块");
+
+        var added = conversation.AddQuotedSnippet("用块格式插入输入框\n第二行引用");
+        AssertEx.NotNull(added, "合法选中文本应成功添加为引用占位块");
+        AssertEx.True(conversation.HasQuotedSnippets, "添加后 HasQuotedSnippets 应为 true");
+        AssertEx.Equal(string.Empty, conversation.InputText, "添加引用占位块不得污染 InputText 正文");
+
+        // Duplicate identical selection should deduplicate cleanly
+        _ = conversation.AddQuotedSnippet("用块格式插入输入框\n第二行引用");
+        AssertEx.Equal(1, conversation.QuotedSnippets.Count, "相同选中文本不应重复叠加占位块");
+
+        var composed = conversation.ComposeMessageWithQuotes("请基于这段继续优化");
+        AssertEx.Equal("> 用块格式插入输入框\n> 第二行引用\n\n请基于这段继续优化", composed,
+            "发送组合应将占位块转换为 Markdown 引用前缀并拼接正文");
+
+        conversation.RemoveQuotedSnippet(added!);
+        AssertEx.False(conversation.HasQuotedSnippets, "移除占位块后 HasQuotedSnippets 应回到 false");
+
+        var mainXaml = XDocument.Load(AvaloniaSourcePath("MainWindow.axaml"));
+        AssertEx.True(
+            mainXaml.Descendants().Any(e =>
+                e.Name.LocalName == "ItemsControl" &&
+                string.Equals(e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value, "QuotedSnippetsList", StringComparison.Ordinal)),
+            "MainWindow.axaml 输入框内必须声明 QuotedSnippetsList 独立引用占位区");
+        AssertEx.True(
+            mainXaml.Descendants().Any(e =>
+                e.Name.LocalName == "Border" &&
+                string.Equals(e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value, "SelectionQuoteFloatBar", StringComparison.Ordinal)),
+            "MainWindow.axaml 必须声明划选浮现的 SelectionQuoteFloatBar 引用工具条");
     }
 
     private static string AvaloniaSourcePath(string relativePath) =>

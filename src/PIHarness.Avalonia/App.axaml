@@ -333,6 +333,38 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
+        <!-- Hover-only overlay copy button on assistant messages (zero vertical space footprint) -->
+        <Style Selector="Button.msg-hover-copy">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Background" Value="{DynamicResource ElevatedPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="7,2" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+        </Style>
+        <Style Selector="Border.msg-assistant:pointerover Button.msg-hover-copy">
+            <Setter Property="Opacity" Value="0.95" />
+        </Style>
+
+        <!-- Floating selection quick-action bar ("引用" / "复制") -->
+        <Style Selector="Border.selection-float-bar">
+            <Setter Property="Background" Value="{DynamicResource ElevatedPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="4,3" />
+        </Style>
+
+        <!-- Dedicated quoted content block inside the composer -->
+        <Style Selector="Border.composer-quote-block">
+            <Setter Property="Background" Value="{DynamicResource ElevatedPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+            <Setter Property="CornerRadius" Value="0,8,8,0" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+
         <!-- Compact slim Expander styles to eliminate bloated double-box headers -->
         <Style Selector="Expander.timeline-expander">
             <Setter Property="Background" Value="Transparent" />
