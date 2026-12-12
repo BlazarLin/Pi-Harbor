@@ -333,19 +333,102 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
-        <!-- Refined Expander styling to eliminate heavy nested boxes -->
+        <!-- Compact slim Expander styles to eliminate bloated double-box headers -->
         <Style Selector="Expander.timeline-expander">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel>
+                        <ToggleButton IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                                      Background="Transparent" BorderThickness="0" Padding="4,3"
+                                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                      Cursor="Hand">
+                            <ToggleButton.Template>
+                                <ControlTemplate>
+                                    <Border Name="StepHdr" Background="{TemplateBinding Background}"
+                                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                            <TextBlock Name="StepArrow" Grid.Column="0" Text="▸" FontSize="11"
+                                                       Foreground="{DynamicResource MutedTextBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <ContentPresenter Grid.Column="1" Content="{TemplateBinding Content}"
+                                                              VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                            <ContentPresenter Content="{TemplateBinding Header}"
+                                              ContentTemplate="{TemplateBinding HeaderTemplate}" />
+                        </ToggleButton>
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          IsVisible="{TemplateBinding IsExpanded}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
         </Style>
+        <Style Selector="Expander.timeline-expander /template/ ToggleButton:pointerover /template/ Border#StepHdr">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Expander.timeline-expander /template/ ToggleButton:checked /template/ TextBlock#StepArrow">
+            <Setter Property="Text" Value="▾" />
+        </Style>
+
         <Style Selector="Expander.activity-expander">
             <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="9" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                        <StackPanel>
+                            <ToggleButton IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"
+                                          Background="Transparent" BorderThickness="0" Padding="10,5"
+                                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                          Cursor="Hand">
+                                <ToggleButton.Template>
+                                    <ControlTemplate>
+                                        <Border Name="ActHdr" Background="{TemplateBinding Background}"
+                                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <ContentPresenter Grid.Column="0" Content="{TemplateBinding Content}"
+                                                                  VerticalAlignment="Center" />
+                                                <TextBlock Name="ActArrow" Grid.Column="1" Text="▸" FontSize="11"
+                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                           Margin="8,0,2,0" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <ContentPresenter Content="{TemplateBinding Header}"
+                                                  ContentTemplate="{TemplateBinding HeaderTemplate}" />
+                            </ToggleButton>
+                            <Border IsVisible="{TemplateBinding IsExpanded}"
+                                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                                    Padding="8,4,8,6">
+                                <ContentPresenter Name="PART_ContentPresenter"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Expander.activity-expander /template/ ToggleButton:pointerover /template/ Border#ActHdr">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+        </Style>
+        <Style Selector="Expander.activity-expander /template/ ToggleButton:checked /template/ TextBlock#ActArrow">
+            <Setter Property="Text" Value="▾" />
         </Style>
     </Application.Styles>
 

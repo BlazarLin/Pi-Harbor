@@ -12,6 +12,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using PIHarness.App.Presentation;
 using PIHarness.App.ViewModels;
 using PIHarness.Avalonia.Presentation;
@@ -29,6 +30,7 @@ public partial class MainWindow : Window
     private readonly string[] _spinnerFrames = ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
     private int _spinnerFrame;
     private bool _inspectorUserExpanded = true;
+    private string _pendingSelectedQuoteText = string.Empty;
     private bool _shutdownComplete;
     private readonly bool _qaMode;
     private readonly LinuxShell? _shell = OperatingSystem.IsLinux() ? new LinuxShell() : null;
@@ -80,6 +82,7 @@ public partial class MainWindow : Window
         Presentation.MessageTemplateSelector.WindowResources = this.Resources;
         InitializeConversationSurface();
         InitializeComposer();
+        MessageList.AddHandler(InputElement.PointerPressedEvent, OnMessageListPreviewPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(InputElement.KeyDownEvent, OnWindowPreviewKeyDown, RoutingStrategies.Tunnel);
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.ConversationAttention += OnConversationAttention;
@@ -654,12 +657,138 @@ public partial class MainWindow : Window
             return;
         }
 
-        var quoted = string.Join("\n", item.Text.Split('\n').Select(line => "> " + line)) + "\n\n";
+        QuoteSelectedTextToComposer(item.Text);
+    }
+
+    private void OnMessageListPreviewPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (args.GetCurrentPoint(MessageList).Properties.IsRightButtonPressed)
+        {
+            _pendingSelectedQuoteText = ExtractSelectionFromRoot(MessageList);
+        }
+    }
+
+    private void OnMessageContextMenuOpening(object? sender, CancelEventArgs args)
+    {
+        if (sender is not ContextMenu menu)
+        {
+            return;
+        }
+
+        var currentSelection = ExtractSelectedMessageText(menu.PlacementTarget);
+        if (!string.IsNullOrWhiteSpace(currentSelection))
+        {
+            _pendingSelectedQuoteText = currentSelection;
+        }
+
+        var hasSelection = !string.IsNullOrWhiteSpace(_pendingSelectedQuoteText);
+
+        foreach (var item in menu.Items)
+        {
+            if (item is MenuItem menuItem &&
+                (string.Equals(menuItem.Header?.ToString(), "引用选中内容到输入框", StringComparison.Ordinal) ||
+                 string.Equals(menuItem.Header?.ToString(), "复制选中内容", StringComparison.Ordinal)))
+            {
+                menuItem.IsVisible = hasSelection;
+            }
+            else if (item is Separator separator)
+            {
+                separator.IsVisible = hasSelection;
+            }
+        }
+    }
+
+    private void OnQuoteSelectionClick(object? sender, RoutedEventArgs args)
+    {
+        var selected = string.IsNullOrWhiteSpace(_pendingSelectedQuoteText)
+            ? ExtractSelectedMessageText(null)
+            : _pendingSelectedQuoteText;
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            QuoteSelectedTextToComposer(selected);
+        }
+    }
+
+    private async void OnCopySelectionClick(object? sender, RoutedEventArgs args)
+    {
+        var selected = string.IsNullOrWhiteSpace(_pendingSelectedQuoteText)
+            ? ExtractSelectedMessageText(null)
+            : _pendingSelectedQuoteText;
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            return;
+        }
+
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                var transfer = new DataTransfer();
+                transfer.Add(DataTransferItem.CreateText(selected));
+                await clipboard.SetDataAsync(transfer);
+            }
+        }
+        catch (Exception error)
+        {
+            _viewModel.ReportRecoverableError($"复制选中内容失败：{error.Message}");
+        }
+    }
+
+    internal void QuoteSelectedTextToComposer(string text)
+    {
+        var normalized = text.ReplaceLineEndings("\n").Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return;
+        }
+
+        var quoted = string.Join("\n", normalized.Split('\n').Select(line => "> " + line)) + "\n\n";
         _viewModel.InputText = string.IsNullOrWhiteSpace(_viewModel.InputText)
             ? quoted
             : quoted + _viewModel.InputText;
         PromptBox.Focus();
         PromptBox.CaretIndex = PromptBox.Text?.Length ?? 0;
+    }
+
+    private string ExtractSelectedMessageText(Control? anchor)
+    {
+        if (anchor is not null)
+        {
+            var local = ExtractSelectionFromRoot(anchor);
+            if (!string.IsNullOrWhiteSpace(local))
+            {
+                return local;
+            }
+        }
+
+        return ExtractSelectionFromRoot(MessageList);
+    }
+
+    private static string ExtractSelectionFromRoot(Visual root)
+    {
+        var parts = new List<string>();
+        foreach (var viewer in root.GetVisualDescendants().OfType<HarborMarkdownScrollViewer>())
+        {
+            var selected = viewer.GetSelectedText();
+            if (!string.IsNullOrWhiteSpace(selected))
+            {
+                parts.Add(selected);
+            }
+        }
+
+        if (parts.Count == 0)
+        {
+            foreach (var selectable in root.GetVisualDescendants().OfType<SelectableTextBlock>())
+            {
+                if (!string.IsNullOrWhiteSpace(selectable.SelectedText))
+                {
+                    parts.Add(selectable.SelectedText);
+                }
+            }
+        }
+
+        return string.Join("\n", parts).Trim();
     }
 
     private void OnRevokeQueuedButtonClick(object? sender, RoutedEventArgs args)

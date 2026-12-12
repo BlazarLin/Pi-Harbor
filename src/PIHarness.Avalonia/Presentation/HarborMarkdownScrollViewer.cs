@@ -17,6 +17,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using ColorTextBlock.Avalonia;
 using Markdown.Avalonia.Full;
 using Markdown.Avalonia.Utils;
 using PIHarness.App.Presentation;
@@ -70,6 +71,7 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
 
     public HarborMarkdownScrollViewer()
     {
+        SelectionEnabled = true;
         MarkdownStyle = new HarborMarkdownStyle();
         Plugins.PathResolver = new HarborSafePathResolver();
         _throttleTimer = new DispatcherTimer
@@ -937,9 +939,47 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         }
     }
 
+    public string GetSelectedText()
+    {
+        var parts = new List<string>();
+        foreach (var editor in this.GetVisualDescendants().OfType<TextEditor>())
+        {
+            if (!string.IsNullOrWhiteSpace(editor.SelectedText))
+            {
+                parts.Add(editor.SelectedText);
+            }
+        }
+
+        foreach (var ctext in this.GetVisualDescendants().OfType<CTextBlock>())
+        {
+            try
+            {
+                var selected = ctext.GetSelectedText();
+                if (!string.IsNullOrWhiteSpace(selected))
+                {
+                    parts.Add(selected);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        foreach (var selectable in this.GetVisualDescendants().OfType<SelectableTextBlock>())
+        {
+            if (!string.IsNullOrWhiteSpace(selectable.SelectedText))
+            {
+                parts.Add(selectable.SelectedText);
+            }
+        }
+
+        return string.Join("\n", parts).Trim();
+    }
+
     private void ApplyRenderedMarkdown(string rendered)
     {
         var sanitized = SanitizeMarkdownAndExtractImages(rendered, BaseDirectory);
+        var formattedMarkdown = MarkdownMathFormatter.Format(sanitized.SanitizedMarkdown);
         var detectedFiles = OutputFileDetector.DetectFiles(rendered, BaseDirectory, includeImages: false, maxCount: MaxOutputFiles);
         var imagesChanged = !_currentLocalImages.SequenceEqual(sanitized.LocalImagePaths, StringComparer.Ordinal) ||
                             !_currentRemoteImages.SequenceEqual(sanitized.RemoteImageUrls, StringComparer.Ordinal);
@@ -949,10 +989,10 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
         _currentRemoteImages = sanitized.RemoteImageUrls;
         _currentOutputFiles = detectedFiles;
 
-        var markdownChanged = !string.Equals(Markdown, sanitized.SanitizedMarkdown, StringComparison.Ordinal);
+        var markdownChanged = !string.Equals(Markdown, formattedMarkdown, StringComparison.Ordinal);
         if (markdownChanged)
         {
-            Markdown = sanitized.SanitizedMarkdown;
+            Markdown = formattedMarkdown;
         }
 
         if (markdownChanged || imagesChanged || filesChanged)
@@ -1078,12 +1118,54 @@ public class HarborMarkdownScrollViewer : MarkdownScrollViewer
                 }
             };
 
+            foreach (var editor in border.GetVisualDescendants().OfType<TextEditor>())
+            {
+                AttachCodeEditorContextMenu(editor, border);
+            }
+
             border.Child = null;
             var hostGrid = new Grid();
             hostGrid.Children.Add(existingChild);
             hostGrid.Children.Add(copyButton);
             border.Child = hostGrid;
         }
+    }
+
+    private void AttachCodeEditorContextMenu(TextEditor editor, Border codeBorder)
+    {
+        var quoteSelected = new MenuItem { Header = "引用选中内容到输入框" };
+        quoteSelected.Click += (_, _) =>
+        {
+            var text = string.IsNullOrWhiteSpace(editor.SelectedText) ? ExtractCodeBlockText(codeBorder) : editor.SelectedText;
+            if (!string.IsNullOrWhiteSpace(text) && TopLevel.GetTopLevel(this) is MainWindow mainWindow)
+            {
+                mainWindow.QuoteSelectedTextToComposer(text);
+            }
+        };
+
+        var copySelected = new MenuItem { Header = "复制选中内容" };
+        copySelected.Click += async (_, _) =>
+        {
+            var text = string.IsNullOrWhiteSpace(editor.SelectedText) ? ExtractCodeBlockText(codeBorder) : editor.SelectedText;
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (!string.IsNullOrWhiteSpace(text) && clipboard is not null)
+            {
+                var transfer = new DataTransfer();
+                transfer.Add(DataTransferItem.CreateText(text));
+                await clipboard.SetDataAsync(transfer);
+            }
+        };
+
+        var menu = new ContextMenu();
+        menu.Opening += (_, _) =>
+        {
+            var hasSelection = !string.IsNullOrWhiteSpace(editor.SelectedText);
+            quoteSelected.Header = hasSelection ? "引用选中内容到输入框" : "引用代码块到输入框";
+            copySelected.Header = hasSelection ? "复制选中内容" : "复制代码块";
+        };
+        menu.Items.Add(quoteSelected);
+        menu.Items.Add(copySelected);
+        editor.ContextMenu = menu;
     }
 
     private sealed record AttachmentStripState(

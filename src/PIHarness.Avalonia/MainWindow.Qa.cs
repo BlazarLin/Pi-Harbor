@@ -356,7 +356,9 @@ public partial class MainWindow
                             text = $"第 {turn} 轮结论：已确认消息流高度、边框对比度与最小窗口响应正常。\n\n" +
                                    $"- 校验轮次：`#{turn}`\n" +
                                    $"- 目标标记：{(string.IsNullOrEmpty(marker) ? "常规段落" : "FIND_TARGET_TOKEN")}" +
-                                   (turn == 10 ? "\n- 产出文件：`src/CameraController.cs` 与 [设计规范](<notes/design spec.md>)" : string.Empty),
+                                   (turn == 10
+                                       ? "\n\n$$N = \\frac{f_{line}}{H} = \\frac{21839}{4000} \\approx 5.46 \\text{ 帧/s}$$\n\n- 产出文件：`src/CameraController.cs` 与 [设计规范](<notes/design spec.md>)"
+                                       : string.Empty),
                         },
                     },
                     usage = new { input = 300, output = 180, cacheRead = 0, cacheWrite = 0, reasoning = 0, totalTokens = 480 },
@@ -450,21 +452,40 @@ public partial class MainWindow
         var checks = new List<QaCheckResult>();
         void Record(string name, bool passed, string detail) => checks.Add(new QaCheckResult(name, passed, detail));
 
-        // ---- Check 1: Overview & Usage ----
+        // ---- Check 1: Overview & Usage (M unit + 4-granularity curve) ----
         _viewModel.IsOverviewVisible = true;
         await _viewModel.RefreshOverviewAsync();
         await SettleUiAsync(120);
+
+        UsageGranularityList.SelectedIndex = 0; // 小时
+        await SettleUiAsync(40);
+        var hourlyPts = _viewModel.ActiveUsagePoints.Count;
+        UsageGranularityList.SelectedIndex = 2; // 月
+        await SettleUiAsync(40);
+        var monthlyPts = _viewModel.ActiveUsagePoints.Count;
+        UsageGranularityList.SelectedIndex = 3; // 年
+        await SettleUiAsync(40);
+        var yearlyPts = _viewModel.ActiveUsagePoints.Count;
+        UsageGranularityList.SelectedIndex = 1; // 天 (默认展示)
+        await SettleUiAsync(80);
+        var dailyPts = _viewModel.ActiveUsagePoints.Count;
 
         var check1Ok =
             OverviewPanel.IsVisible &&
             _viewModel.UsageDays.Count == 28 &&
             _viewModel.UsageDays.Any(day => day.Usage.Tokens > 0) &&
+            _viewModel.TodayTokens.EndsWith(" M", StringComparison.Ordinal) &&
+            _viewModel.MonthTokens.EndsWith(" M", StringComparison.Ordinal) &&
+            hourlyPts == 24 &&
+            dailyPts == 30 &&
+            monthlyPts == 12 &&
+            yearlyPts >= 5 &&
             _viewModel.RecentSessions.Count == 8;
         await CaptureWindowAsync(Path.Combine(fullQaDir, "01-overview.png"));
         Record(
             "Check 1 (Overview & Usage)",
             check1Ok,
-            $"OverviewVisible={OverviewPanel.IsVisible}, UsageDays={_viewModel.UsageDays.Count}, RecentSessions={_viewModel.RecentSessions.Count}, TodayTokens={_viewModel.TodayTokens}, MonthTokens={_viewModel.MonthTokens}");
+            $"OverviewVisible={OverviewPanel.IsVisible}, UsageDays={_viewModel.UsageDays.Count}, RecentSessions={_viewModel.RecentSessions.Count}, TodayTokens={_viewModel.TodayTokens}, MonthTokens={_viewModel.MonthTokens}, TrendPoints=({hourlyPts}/{dailyPts}/{monthlyPts}/{yearlyPts})");
 
         // ---- Check 2: Sidebar Management & Compact Space ----
         var allSessions = _viewModel.Projects.SelectMany(project => project.Sessions).Select(item => item.Session).ToArray();

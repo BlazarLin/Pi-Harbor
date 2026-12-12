@@ -14,21 +14,27 @@
     <Window.Resources>
         <p:HexColorBrushConverter x:Key="HexToBrush" />
         <p:ToolTitleBodyConverter x:Key="ToolTitleBody" />
-        <ContextMenu x:Key="MessageContextMenu">
+        <ContextMenu x:Key="MessageContextMenu" Opening="OnMessageContextMenuOpening">
+            <MenuItem Header="引用选中内容到输入框" Click="OnQuoteSelectionClick" IsVisible="False" />
+            <MenuItem Header="复制选中内容" Click="OnCopySelectionClick" IsVisible="False" />
+            <Separator IsVisible="False" />
             <MenuItem Header="复制全文" Tag="{Binding}" Click="OnCopyMessageClick" />
             <MenuItem Header="引用到输入框" Tag="{Binding}" Click="OnQuoteMessageClick" />
         </ContextMenu>
-        <ContextMenu x:Key="QueuedMessageContextMenu">
+        <ContextMenu x:Key="QueuedMessageContextMenu" Opening="OnMessageContextMenuOpening">
+            <MenuItem Header="引用选中内容到输入框" Click="OnQuoteSelectionClick" IsVisible="False" />
+            <MenuItem Header="复制选中内容" Click="OnCopySelectionClick" IsVisible="False" />
+            <Separator IsVisible="False" />
             <MenuItem Header="复制全文" Tag="{Binding}" Click="OnCopyMessageClick" />
             <MenuItem Header="引用到输入框" Tag="{Binding}" Click="OnQuoteMessageClick" />
             <MenuItem Header="撤回这条排队消息" Tag="{Binding}" Click="OnRevokeQueuedClick" />
         </ContextMenu>
 
-        <!-- :::: Message templates (kind-keyed, centered editorial Obsidian measure). :::: -->
+        <!-- :::: Message templates (kind-keyed, centered compact Obsidian measure). :::: -->
         <DataTemplate x:Key="UserMessageTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,10,24,6">
+            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,6,24,4">
                 <Border MaxWidth="660" HorizontalAlignment="Right" Name="UserBubble"
-                        Classes="msg-user" CornerRadius="14,14,4,14" Padding="15,10"
+                        Classes="msg-user" CornerRadius="13,13,4,13" Padding="13,8"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
@@ -88,8 +94,8 @@
         </DataTemplate>
 
         <DataTemplate x:Key="AssistantMessageTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,8,24,8">
-                <Border HorizontalAlignment="Stretch" Classes="msg-assistant" CornerRadius="10" Padding="4,2"
+            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,5,24,5">
+                <Border HorizontalAlignment="Stretch" Classes="msg-assistant" CornerRadius="9" Padding="2,1"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
                     <StackPanel>
@@ -122,50 +128,50 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ErrorMessageTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,6,24,6">
-                <Border Classes="msg-error" CornerRadius="10" Padding="13,9"
+            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,4,24,4">
+                <Border Classes="msg-error" CornerRadius="9" Padding="11,7"
                         ContextMenu="{StaticResource MessageContextMenu}"
                         Classes.highlighted="{Binding IsHighlighted}">
-                    <TextBlock Text="{Binding Text}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+                    <SelectableTextBlock Text="{Binding Text}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
                 </Border>
             </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="MetricsMessageTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,2,24,12">
-                <Border Padding="2,2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,1,24,8">
+                <Border Padding="2,1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                     <TextBlock Text="{Binding Text}" Foreground="{DynamicResource MutedTextBrush}"
-                               FontSize="11.5" Margin="0,0,0,6" TextWrapping="Wrap" />
+                               FontSize="11" Margin="0,0,0,4" TextWrapping="Wrap" />
                 </Border>
             </Grid>
         </DataTemplate>
 
         <DataTemplate x:Key="ThinkingMessageTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,4,24,4">
+            <Border Margin="2,1,2,1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2,0,0,0" Padding="7,0,0,0">
                 <Expander Classes="timeline-expander" Foreground="{DynamicResource SecondaryTextBrush}"
                           IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                     <Expander.Header>
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <hm:ThinkingOrbControl Width="18" Height="18" IsActive="{Binding IsStreaming}"
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <hm:ThinkingOrbControl Width="15" Height="15" IsActive="{Binding IsStreaming}"
                                                    IsVisible="{Binding IsStreaming}" VerticalAlignment="Center" />
-                            <TextBlock Text="思考过程" FontSize="12.5" FontWeight="Medium"
-                                       Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
-                            <hm:ThinkingWaveBarControl Width="36" Height="12" IsActive="{Binding IsStreaming}"
+                            <TextBlock Text="思考过程" FontSize="11.5" FontWeight="Medium"
+                                       Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+                            <hm:ThinkingWaveBarControl Width="32" Height="10" IsActive="{Binding IsStreaming}"
                                                        IsVisible="{Binding IsStreaming}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Expander.Header>
-                    <Border Classes="msg-thinking" Margin="0,5,0,2" Padding="12,8" CornerRadius="9"
+                    <Border Classes="msg-thinking" Margin="0,3,0,2" Padding="9,5" CornerRadius="7"
                             ContextMenu="{StaticResource MessageContextMenu}"
                             Classes.highlighted="{Binding IsHighlighted}">
                         <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
                                                      BaseDirectory="{Binding DataContext.CurrentCwd, RelativeSource={RelativeSource AncestorType=Window}}" />
                     </Border>
                 </Expander>
-            </Grid>
+            </Border>
         </DataTemplate>
 
         <DataTemplate x:Key="ToolMessageTemplate">
-            <Border Margin="10,3,6,3" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="2,0,0,0" Padding="10,0,0,0">
+            <Border Margin="2,1,2,1" BorderBrush="{DynamicResource StrongBorderBrush}" BorderThickness="2,0,0,0" Padding="7,0,0,0">
                 <Expander Classes="timeline-expander" Foreground="{DynamicResource SecondaryTextBrush}"
                           IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                     <Expander.Header>
@@ -174,15 +180,15 @@
                                        Classes.tool-error="{Binding IsError}"
                                        Classes.tool-running="{Binding IsRunning}"
                                        Classes.tool-done="{Binding IsCompleted}"
-                                       Margin="0,0,7,0" VerticalAlignment="Center" />
+                                       Margin="0,0,6,0" FontSize="11.5" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Title, Converter={StaticResource ToolTitleBody}}"
-                                       FontSize="12.5"
+                                       FontSize="12"
                                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}"
                                        VerticalAlignment="Center" />
                         </Grid>
                     </Expander.Header>
-                    <Border Classes="tool-card" CornerRadius="8"
-                            Margin="0,5,0,2" Padding="11,8" ContextMenu="{StaticResource MessageContextMenu}"
+                    <Border Classes="tool-card" CornerRadius="7"
+                            Margin="0,3,0,2" Padding="9,6" ContextMenu="{StaticResource MessageContextMenu}"
                             Classes.tool-error="{Binding IsError}"
                             Classes.highlighted="{Binding IsHighlighted}">
                         <hm:HarborMarkdownScrollViewer SourceMarkdown="{Binding Text}" IsStreaming="{Binding IsStreaming}"
@@ -193,17 +199,17 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ActivityGroupTemplate">
-            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,6,24,6">
+            <Grid MaxWidth="820" HorizontalAlignment="Stretch" Margin="24,3,24,3">
                 <Expander Classes="activity-expander" Foreground="{DynamicResource SecondaryTextBrush}"
                           IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                     <Expander.Header>
-                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Border Width="7" Height="7" CornerRadius="4" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium"
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <Border Width="6" Height="6" CornerRadius="3" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Medium"
                                        Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Expander.Header>
-                    <ItemsControl ItemsSource="{Binding Children}" Margin="0,4,0,4"
+                    <ItemsControl ItemsSource="{Binding Children}" Margin="0,2,0,0"
                                   ItemTemplate="{StaticResource MessageTemplateSelector}" />
                 </Expander>
             </Grid>
@@ -1152,29 +1158,123 @@
                         </StackPanel>
                     </DockPanel>
 
-                    <UniformGrid Columns="3" Margin="-6,20,-6,18">
+                    <UniformGrid Columns="3" Margin="-6,16,-6,14">
                         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="6">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="今日 Tokens" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding TodayTokens}" FontSize="26" FontWeight="SemiBold" />
+                                BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="6"
+                                ToolTip.Tip="{Binding TodayTokensToolTip}">
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="今日 Tokens (M)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding TodayTokens}" FontSize="24" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="6">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="最近 28 天 Tokens" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding MonthTokens}" FontSize="26" FontWeight="SemiBold" />
+                                BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="6"
+                                ToolTip.Tip="{Binding MonthTokensToolTip}">
+                            <StackPanel Spacing="5">
+                                <TextBlock Text="最近 28 天 Tokens (M)" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Text="{Binding MonthTokens}" FontSize="24" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="6">
-                            <StackPanel Spacing="6">
+                                BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="6">
+                            <StackPanel Spacing="5">
                                 <TextBlock Text="活跃天数" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                                <TextBlock Text="{Binding ActiveDays}" FontSize="26" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding ActiveDays}" FontSize="24" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                     </UniformGrid>
+
+                    <!-- Historical Usage Rate Trend Curve (Hourly / Daily / Monthly / Yearly) -->
+                    <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14" Margin="0,0,0,16">
+                        <StackPanel Spacing="10">
+                            <DockPanel>
+                                <Border DockPanel.Dock="Right" Background="{DynamicResource RailBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                        CornerRadius="8" Padding="3" VerticalAlignment="Center">
+                                    <ListBox x:Name="UsageGranularityList"
+                                             SelectedIndex="{Binding SelectedUsageGranularity, Mode=TwoWay}"
+                                             Background="Transparent" BorderThickness="0"
+                                             FontSize="11.5" AutomationProperties.Name="使用率统计周期">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="2" />
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerTheme>
+                                            <ControlTheme TargetType="ListBoxItem">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                                                <Setter Property="Padding" Value="10,4" />
+                                                <Setter Property="Cursor" Value="Hand" />
+                                                <Setter Property="Template">
+                                                    <ControlTemplate>
+                                                        <Border Name="GranBorder" CornerRadius="6"
+                                                                Background="{TemplateBinding Background}"
+                                                                Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Setter>
+                                                <Style Selector="^:pointerover /template/ Border#GranBorder">
+                                                    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                                                </Style>
+                                                <Style Selector="^:selected /template/ Border#GranBorder">
+                                                    <Setter Property="Background" Value="{DynamicResource CurrentSessionBrush}" />
+                                                </Style>
+                                                <Style Selector="^:selected">
+                                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </Style>
+                                            </ControlTheme>
+                                        </ListBox.ItemContainerTheme>
+                                        <ListBoxItem Content="小时" />
+                                        <ListBoxItem Content="天" />
+                                        <ListBoxItem Content="月" />
+                                        <ListBoxItem Content="年" />
+                                    </ListBox>
+                                </Border>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="历史使用率统计曲线" FontSize="14.5" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding TrendSubtitleText}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <UniformGrid Columns="4" Margin="-4,0,-4,0">
+                                <Border Background="{DynamicResource ElevatedPanelBrush}" CornerRadius="8" Padding="10,7" Margin="4,0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="周期总量" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" />
+                                        <TextBlock Text="{Binding TrendTotalText}" FontSize="13.5" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource ElevatedPanelBrush}" CornerRadius="8" Padding="10,7" Margin="4,0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="峰值用量" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" />
+                                        <TextBlock Text="{Binding TrendPeakText}" FontSize="13.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource CyanAccentBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource ElevatedPanelBrush}" CornerRadius="8" Padding="10,7" Margin="4,0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="时段均值" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" />
+                                        <TextBlock Text="{Binding TrendAverageText}" FontSize="13.5" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{DynamicResource ElevatedPanelBrush}" CornerRadius="8" Padding="10,7" Margin="4,0">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="活跃占比" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" />
+                                        <TextBlock Text="{Binding TrendActiveRateText}" FontSize="13.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SuccessBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <hm:UsageTrendChartControl x:Name="UsageTrendChart"
+                                                       Points="{Binding ActiveUsagePoints}"
+                                                       HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
 
                     <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,20">

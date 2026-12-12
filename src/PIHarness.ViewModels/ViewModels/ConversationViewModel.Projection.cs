@@ -41,6 +41,11 @@ public sealed partial class ConversationViewModel
                 destination.Add(_activityGroup);
             }
             _activityGroup.Children.Add(item);
+            if (_activityGroup.Children.Count == 1)
+            {
+                // Single-step group: keep the sole child expanded so one click reveals content directly.
+                item.IsExpanded = true;
+            }
             _activityGroup.Title = $"思考与工具过程 · {_activityGroup.Children.Count} 步";
         }
         else

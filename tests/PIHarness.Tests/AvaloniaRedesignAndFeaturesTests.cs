@@ -9,6 +9,7 @@ using PIHarness.App.Presentation;
 using PIHarness.App.ViewModels;
 using PIHarness.Avalonia.Presentation;
 using PIHarness.Core.Models;
+using PIHarness.Core.Sessions;
 
 namespace PIHarness.Tests;
 
@@ -237,6 +238,143 @@ internal static class AvaloniaRedesignAndFeaturesTests
         AssertEx.Equal(111d, (double)converter.Convert(0.5d, typeof(double), "222", CultureInfo.InvariantCulture)!, "RatioToWidthConverter 应按比例换算宽度");
         AssertEx.Equal(0d, (double)converter.Convert(-0.2d, typeof(double), "222", CultureInfo.InvariantCulture)!, "负比例应钳制为 0");
         AssertEx.Equal(222d, (double)converter.Convert(1.5d, typeof(double), "222", CultureInfo.InvariantCulture)!, "超过 1 的比例应钳制为上限");
+    }
+
+    [TestCase("TEST-66A", "MarkdownMathFormatter 准确渲染块级/行内 LaTeX 公式、保护代码块与普通货币金额")]
+    public static void MarkdownMathFormatterRendersLatexAndProtectsCodeAndCurrency()
+    {
+        var input = """
+            行频不变：
+            $$f_{line} = \frac{v}{p} = \frac{3333.3}{0.1526} \approx 21839 \text{ 行/s}$$
+            每秒帧数：
+            $$N = \frac{f_{line}}{H} = \frac{21839}{4000} \approx 5.46 \text{ 帧/s}$$
+
+            行内公式 $E = mc^2$ 与 \(\Delta t \le 10^{-3}\)，价格 $100 和 $200 不应改写。
+
+            `$x = \frac{1}{2}$`
+
+            ```latex
+            $$\frac{a}{b}$$
+            ```
+            """;
+
+        var formatted = MarkdownMathFormatter.Format(input);
+
+        AssertEx.False(formatted.Contains(@"\frac", StringComparison.Ordinal) && !formatted.Contains("```latex", StringComparison.Ordinal), "正文中的 \\frac 必须展开");
+        AssertEx.True(formatted.Contains(@"f\_line = v / p = 3333.3 / 0.1526 ≈ 21839 行/s", StringComparison.Ordinal), "第一个工程公式必须准确渲染并转义下划线");
+        AssertEx.True(formatted.Contains(@"N = f\_line / H = 21839 / 4000 ≈ 5.46 帧/s", StringComparison.Ordinal), "第二个工程公式必须准确渲染");
+        AssertEx.True(formatted.Contains("E = mc²", StringComparison.Ordinal), "行内上标公式应转换为 Unicode 上标");
+        AssertEx.True(formatted.Contains("Δ t ≤ 10⁻³", StringComparison.Ordinal) || formatted.Contains("Δt ≤ 10⁻³", StringComparison.Ordinal), "行内 \\(...\\) 希腊字母与负上标应准确渲染");
+        AssertEx.True(formatted.Contains("价格 $100 和 $200 不应改写", StringComparison.Ordinal), "普通货币金额不得被误判为公式");
+        AssertEx.True(formatted.Contains(@"`$x = \frac{1}{2}$`", StringComparison.Ordinal), "行内代码中的 LaTeX 不得被改写");
+        AssertEx.True(formatted.Contains(@"$$\frac{a}{b}$$", StringComparison.Ordinal), "围栏代码块中的 LaTeX 不得被改写");
+    }
+
+    [TestCase("TEST-66B", "Overview Token 默认以 M 格式化并按小时/天/月/年四档生成历史使用率统计曲线")]
+    public static async Task OverviewFormatsMillionsAndBuildsFourGranularityTrendsAsync()
+    {
+        AssertEx.Equal("0 M", TokenUnitFormatter.FormatMillions(0), "0 应格式化为 0 M");
+        AssertEx.Equal("0.0002 M", TokenUnitFormatter.FormatMillions(200), "极小数值应保留四位小数 M");
+        AssertEx.Equal("0.01 M", TokenUnitFormatter.FormatMillions(10_210), "万级数值应保留两位小数 M");
+        AssertEx.Equal("1.25 M", TokenUnitFormatter.FormatMillions(1_250_000), "百万级数值应格式化为 1.25 M");
+
+        using var temp = new TemporaryDirectory();
+        var now = new DateTimeOffset(2026, 12, 12, 8, 30, 0, TimeSpan.FromHours(8));
+        var today = DateOnly.FromDateTime(now.LocalDateTime);
+        string MakeEntry(string id, DateTimeOffset ts, long tokens) =>
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                type = "message",
+                id,
+                timestamp = ts,
+                message = new { role = "assistant", usage = new { totalTokens = tokens } },
+            });
+
+        var path = temp.WriteSession(
+            "history.jsonl",
+            string.Join('\n',
+                System.Text.Json.JsonSerializer.Serialize(new { type = "session", version = 3, cwd = temp.Path, timestamp = now.AddYears(-1) }),
+                MakeEntry("y1", now.AddYears(-1), 2_000_000),
+                MakeEntry("m1", now.AddMonths(-2), 500_000),
+                MakeEntry("h1", now.AddHours(-2), 1_000_000),
+                MakeEntry("h2", now, 1_500_000)));
+
+        var index = new SessionUsageIndex();
+        var overview = await index.ReadAsync([path], today, now, CancellationToken.None);
+
+        AssertEx.NotNull(overview.History, "UsageOverview 必须包含四档历史序列");
+        AssertEx.Equal(24, overview.History!.Hourly.Count, "按小时统计应包含最近 24 小时");
+        AssertEx.Equal(30, overview.History.Daily.Count, "按天统计应包含最近 30 天");
+        AssertEx.Equal(12, overview.History.Monthly.Count, "按月统计应包含最近 12 个月");
+        AssertEx.True(overview.History.Yearly.Count >= 5, "按年统计至少包含近 5 年");
+        AssertEx.Equal(2_500_000L, overview.History.Hourly.Sum(b => b.Tokens), "24 小时汇总应匹配当日两笔记录");
+        AssertEx.Equal(5_000_000L, overview.History.Yearly.Sum(b => b.Tokens), "历年汇总应覆盖跨年记录");
+
+        await using var vm = MainViewModelTests.CreateViewModel(temp.Path, out _);
+        await vm.InitializeAsync();
+        await vm.RefreshOverviewAsync();
+
+        vm.SelectedUsageGranularity = (int)UsageTrendGranularity.Hourly;
+        AssertEx.Equal(24, vm.ActiveUsagePoints.Count, "切到小时档应输出 24 个数据点");
+        vm.SelectedUsageGranularity = (int)UsageTrendGranularity.Daily;
+        AssertEx.Equal(30, vm.ActiveUsagePoints.Count, "切到天档应输出 30 个数据点");
+        vm.SelectedUsageGranularity = (int)UsageTrendGranularity.Monthly;
+        AssertEx.Equal(12, vm.ActiveUsagePoints.Count, "切到月档应输出 12 个数据点");
+        vm.SelectedUsageGranularity = (int)UsageTrendGranularity.Yearly;
+        AssertEx.True(vm.ActiveUsagePoints.Count >= 5, "切到年档应输出历年数据点");
+        AssertEx.True(vm.TrendTotalText.EndsWith(" M", StringComparison.Ordinal), "曲线总量指标应使用 M 单位");
+    }
+
+    [TestCase("TEST-66C", "单步思考分组自动展开子项以减少双层点击与空间浪费，且自定义紧凑折叠模板完整")]
+    public static void CompactActivityGroupAutoExpandsSingleStepAndUsesCompactExpanderTemplates()
+    {
+        var conversation = new ConversationViewModel("compact", () => throw new InvalidOperationException(), null);
+        conversation.Messages.Add(new ChatItemViewModel(ChatItemKind.User, "问题"));
+        var thinking = new ChatItemViewModel(ChatItemKind.Thinking, "推导过程");
+        conversation.Messages.Add(thinking);
+        var group = conversation.DisplayMessages.Single(item => item.Kind == ChatItemKind.ActivityGroup);
+
+        AssertEx.Equal(1, group.Children.Count, "单步过程应归入 ActivityGroup");
+        AssertEx.True(thinking.IsExpanded, "单步子项默认展开，展开外层后无需二次点击");
+
+        var appXaml = File.ReadAllText(AvaloniaSourcePath("App.axaml"));
+        AssertEx.True(appXaml.Contains("Name=\"StepHdr\"", StringComparison.Ordinal) &&
+                      appXaml.Contains("Name=\"ActHdr\"", StringComparison.Ordinal),
+            "App.axaml 必须为 activity-expander 和 timeline-expander 提供紧凑自定义模板");
+    }
+
+    [TestCase("TEST-66D", "对话内容支持划选并右键引用到输入框，Overview 曲线与周期切换控件完整接线")]
+    public static void SelectionRightClickQuoteAndOverviewChartContractsAreWired()
+    {
+        var viewerCode = File.ReadAllText(AvaloniaSourcePath(Path.Combine("Presentation", "HarborMarkdownScrollViewer.cs")));
+        AssertEx.True(viewerCode.Contains("SelectionEnabled = true;", StringComparison.Ordinal),
+            "HarborMarkdownScrollViewer 必须启用文本划选 SelectionEnabled");
+        AssertEx.True(viewerCode.Contains("GetSelectedText()", StringComparison.Ordinal) &&
+                      viewerCode.Contains("MarkdownMathFormatter.Format", StringComparison.Ordinal),
+            "HarborMarkdownScrollViewer 必须提供选中文本提取并接入 LaTeX 公式格式化");
+
+        var mainXaml = XDocument.Load(AvaloniaSourcePath("MainWindow.axaml"));
+        var mainXamlText = File.ReadAllText(AvaloniaSourcePath("MainWindow.axaml"));
+        AssertEx.True(mainXamlText.Contains("Header=\"引用选中内容到输入框\"", StringComparison.Ordinal),
+            "消息右键菜单必须提供 引用选中内容到输入框");
+        AssertEx.True(mainXamlText.Contains("Opening=\"OnMessageContextMenuOpening\"", StringComparison.Ordinal),
+            "消息右键菜单必须在打开前检测选中文本");
+        AssertEx.True(mainXaml.Descendants().Any(e => e.Name.LocalName == "UsageTrendChartControl"),
+            "Overview 必须挂载 UsageTrendChartControl 历史使用率曲线控件");
+        var granList = mainXaml.Descendants().Single(e =>
+            e.Name.LocalName == "ListBox" &&
+            string.Equals(e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Name")?.Value, "UsageGranularityList", StringComparison.Ordinal));
+        var granLabels = granList.Elements().Where(e => e.Name.LocalName == "ListBoxItem").Select(e => e.Attribute("Content")?.Value).ToArray();
+        AssertEx.Equal(4, granLabels.Length, "历史曲线必须提供 小时/天/月/年 4 个周期选项");
+        AssertEx.Equal("小时", granLabels[0], "第 1 档应为 小时");
+        AssertEx.Equal("天", granLabels[1], "第 2 档应为 天");
+        AssertEx.Equal("月", granLabels[2], "第 3 档应为 月");
+        AssertEx.Equal("年", granLabels[3], "第 4 档应为 年");
+
+        var mainCode = File.ReadAllText(AvaloniaSourcePath("MainWindow.axaml.cs"));
+        AssertEx.True(mainCode.Contains("OnMessageListPreviewPointerPressed", StringComparison.Ordinal) &&
+                      mainCode.Contains("QuoteSelectedTextToComposer", StringComparison.Ordinal),
+            "MainWindow 必须在右键按下 Tunnel 阶段缓存选中文本并支持引用到输入框");
     }
 
     private static string AvaloniaSourcePath(string relativePath) =>

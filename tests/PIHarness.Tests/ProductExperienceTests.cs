@@ -104,7 +104,7 @@ internal static class ProductExperienceTests
         var session = vm.Projects.Single().Sessions.Single().Session;
         await vm.SetArchivedAsync([session], true);
         await vm.RefreshOverviewAsync();
-        AssertEx.Equal("200", vm.TodayTokens, "归档不移除统计");
+        AssertEx.Equal("0.0002 M", vm.TodayTokens, "归档不移除统计且默认以 M 为最小单位");
         AssertEx.Equal(1, vm.RecentSessions.Count, "未从 Harbor 新建也进入首页");
         AssertEx.Equal(28, vm.UsageDays.Count, "连续 28 天包含零值日");
         using var cancel = new CancellationTokenSource(); cancel.Cancel();
