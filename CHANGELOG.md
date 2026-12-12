@@ -1,5 +1,9 @@
 # 更新记录
 
+## 2.1.1 — 2026-12-12
+
+- **发布体系统一至 Avalonia**：Windows 直装版安装器与便携版改为由 `PIHarness.Avalonia` 跨平台前端构建，便携版内主程序为 `Pi-Harbor-Avalonia.exe`；停止打包与发布传统 WPF 版本，不再单独产出 `Pi-Harbor-Avalonia-win-x64.zip`。本次仅调整打包与发布脚本，无功能变更，功能与 2.1.0 一致。
+
 ## 2.1.0 — 2026-12-12
 
 - **紧凑折叠排版**：替换 `activity-expander` 与 `timeline-expander` 为自定义超紧凑模板，消除双层嵌套留白；单步思考过程默认展开子项，一键直达正文。

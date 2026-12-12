@@ -11,10 +11,10 @@
     <AssemblyTitle>Pi Harbor — Pi Session Desk</AssemblyTitle>
     <Product>Pi Harbor</Product>
     <Description>Pi Session Desk - 集中停靠、浏览并继续本机 Pi 会话的桌面港湾</Description>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
-    <InformationalVersion>2.1.0</InformationalVersion>
+    <Version>2.1.1</Version>
+    <AssemblyVersion>2.1.1.0</AssemblyVersion>
+    <FileVersion>2.1.1.0</FileVersion>
+    <InformationalVersion>2.1.1</InformationalVersion>
     <ApplicationIcon>..\PIHarness.App\Assets\Pi-Harbor.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>

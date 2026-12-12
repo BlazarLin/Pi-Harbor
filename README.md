@@ -7,7 +7,11 @@
 
 按项目浏览本机 Pi 会话，找回最近的交流，继续文字与图片对话。无需启动本地 Web 服务。
 
-**源码版本：2.1.0 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
+**源码版本：2.1.1 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
+
+### 2.1.1 发布修正（2026-12-12）
+
+- **发布体系统一**：Windows 直装版 `Pi-Harbor-Setup-win-x64.exe` 与便携版 `Pi-Harbor-win-x64.zip` 统一由 Avalonia 跨平台前端构建（便携版解压后运行 `Pi-Harbor-Avalonia.exe`），不再提供传统 WPF 安装包与便携包，也不再单独发布 `-Avalonia-win-x64.zip`。本次无功能变更，功能与 2.1.0 一致。
 
 ### 2.1.0 最新亮点（2026-12-12）
 
@@ -69,7 +73,7 @@ Pi Harbor 跨平台版基于 Avalonia 构建，在 Windows 与 Ubuntu 上共享�
 
 ```bash
 # 系统级安装（提供 /usr/bin/pi-harbor 与桌面入口）
-sudo apt install ./pi-harbor_2.1.0_amd64.deb
+sudo apt install ./pi-harbor_2.1.1_amd64.deb
 
 # 或者用户级安装（无需 root，默认装到 ~/.local）
 tar -xzf Pi-Harbor-linux-x64.tar.gz
@@ -217,7 +221,7 @@ Linux 端的测试工程按操作系统选择目标框架：Windows 构建 `net1
 
 ### GitHub Release 配置
 
-已提供 Windows CI、Linux CI 和多平台版本标签发布工作流（`.github/workflows/release.yml`）。推送与项目版本一致的标签（当前源码为 `v2.1.0`）后，工作流会自动测试、打包并发布统一基于 Avalonia 跨平台前端的 **Windows 直装版 EXE、Windows 便携 ZIP、Ubuntu `.deb` / `.tar.gz` 与全部 `SHA256SUMS*.txt`**（传统 Windows WPF 版本已取消打包发布）。
+已提供 Windows CI、Linux CI 和多平台版本标签发布工作流（`.github/workflows/release.yml`）。推送与项目版本一致的标签（当前源码为 `v2.1.1`）后，工作流会自动测试、打包并发布统一基于 Avalonia 跨平台前端的 **Windows 直装版 EXE、Windows 便携 ZIP、Ubuntu `.deb` / `.tar.gz` 与全部 `SHA256SUMS*.txt`**（传统 Windows WPF 版本已取消打包发布）。
 
 详细设置、标签命令、手动构建、权限与签名说明见 [GitHub 发布指南](docs/GITHUB_RELEASE.md)。
 

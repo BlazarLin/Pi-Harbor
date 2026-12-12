@@ -1,16 +1,19 @@
-## Pi Harbor 2.1.0 更新
+## Pi Harbor 2.1.1 更新
+
+- **发布体系统一**：Windows 直装版与便携版统一由 Avalonia 跨平台前端构建，便携版解压后运行 `Pi-Harbor-Avalonia.exe`；不再提供传统 WPF 版本，也不再单独发布 `-Avalonia-win-x64.zip`。本次无功能变更，包含 2.1.0 的全部功能更新。
+
+### 包含 2.1.0 的功能更新
 
 - **紧凑对话与折叠排版**：重构过程与工具折叠头为超紧凑模板，彻底消除双层嵌套空白占用；单步思考过程一键直达正文。
 - **LaTeX 数学公式渲染**：自动解析输出中的块级 `$$...$$` / `\[...\]` 与行内 `$...$` / `\(...\)` 数学公式，同时保护代码块与普通金额。
 - **Overview 默认以 `M` 为最小单位 + 历史使用率统计曲线**：Overview Tokens 统计默认以 `M` 展示（悬停查看精确整数），新增可按**小时 / 天 / 月 / 年**切换的交互式历史使用率统计曲线。
 - **划选文字快捷引用 + 输入框独立引用占位块**：移除每条消息下方固定占位的引用栏；划选对话任意片段即可通过浮现快捷条或右键标记为引用，并在输入框顶部以独立 `“` 引用占位块呈现，发送时自动合并并清空。
-- **统一跨平台发布体系**：取消传统 Windows WPF 版本的打包与发布，Windows 端全面切换至 Avalonia 跨平台版并提供 Inno Setup 直装版安装器。
 
 ## 下载说明
 
-- **Pi-Harbor-Setup-win-x64.exe**：Windows x64 直装版（推荐），当前用户安装、开始菜单入口、可选桌面快捷方式，支持覆盖升级与干净卸载。
-- **Pi-Harbor-win-x64.zip**：Windows x64 便携版，解压后运行 `Pi-Harbor-Avalonia.exe`。
-- **pi-harbor_2.1.0_amd64.deb** / **Pi-Harbor-linux-x64.tar.gz**：Ubuntu / Linux x64 安装包与便携版。
+- **Pi-Harbor-Setup-win-x64.exe**：Windows x64 直装版（推荐），Avalonia 跨平台桌面版安装器：当前用户安装、开始菜单入口、可选桌面快捷方式，支持覆盖升级与干净卸载。
+- **Pi-Harbor-win-x64.zip**：Windows x64 便携版（Avalonia 跨平台桌面版），解压后运行 `Pi-Harbor-Avalonia.exe`。
+- **pi-harbor_2.1.1_amd64.deb** / **Pi-Harbor-linux-x64.tar.gz**：Ubuntu / Linux x64 安装包与便携版。
 - **SHA256SUMS.txt** / **SHA256SUMS-linux.txt**：文件 SHA-256 校验清单。
 
 所有包均自包含 .NET 10 运行库。请提前安装并配置 Pi；安装包未包含 Pi、Node.js 或模型凭据，不修改现有 Pi 会话。详见仓库 `CHANGELOG.md`。
