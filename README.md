@@ -7,56 +7,49 @@
 
 按项目浏览本机 Pi 会话，找回最近的交流，继续文字与图片对话。无需启动本地 Web 服务。
 
-**源码版本：2.0.0 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
+**源码版本：2.1.0 · 已验证 Pi：0.85.1 · Windows 10/11 x64 · Ubuntu 24.04 x64**
 
-### 1.7.1 更新（2026-09-30）
+### 2.1.0 最新亮点（2026-12-12）
 
-最近 10 个对话已改成可折叠分组，与下面的文件夹共用一条滚动条，移除“按文件夹分类”标题及固定分区高度。点击分组标题即可收起／展开，自动刷新和归档筛选保留本次运行内的折叠选择。
-
-左侧新增「最近 10 个对话」，位于文件夹分类之前，跨文件夹按最后交流时间倒序排列。悬停显示距上次对话的时间差、完整时间与项目目录，每分钟刷新；跟随未归档／已归档／全部筛选，支持原有右键操作。这个限制仅作用于快捷区，文件夹分类和全局搜索仍覆盖全部本机会话。
-
-以下功能继续保留。仍然自动检索本机 Pi 会话并按真实目录分组，终端创建的会话同样进入列表、搜索和统计。
-
-| 改进 | 使用方式 |
-| --- | --- |
-| 1. 文件夹快捷新建 | 点击左侧项目右侧的「＋」，直接在该目录开始独立会话 |
-| 2. 新建二级菜单 | 点击「新对话」再选择默认目录、临时选择目录或设置默认目录 |
-| 3. 更多文件候选 | `@` 或 `/file 关键词`，最多 120 项，CPP/H 等源码与文本优先 |
-| 4. 紧凑文件标签 | 输入框使用「〔文件1〕」与可移除标签，悬停查看完整路径；发送时还原原始引用文字 |
-| 5. 整轮过程折叠 | 每个问题的思考和工具步骤统一分组，完成后自动收起；手动展开的组保持展开 |
-| 6. 有名称的完成通知 | 显示自定义／已保存名称，新会话以首条问题生成名称 |
-| 7. 输出图片预览 | Markdown 图片或图片文件链接可预览、点击放大；本地图片自动加载，远程图片点击后联网加载 |
-| 8. 每日 Token 方格 | Overview 展示今日、最近 28 天用量、活跃天数和每日方格 |
-| 9. 最近会话入口 | Overview 提供最近 8 个本机会话，包含终端创建与归档会话 |
-| 10. 关闭闪白修复 | 先隐藏窗口，再等待后台进程清理 |
-
-对比依据、实现范围与逐项复验见 [产品体验优化与复验记录](docs/260924产品体验优化与复验.md)。
+- **全新跨平台 Obsidian Command 界面（Windows + Ubuntu）**：50px 矢量图标窄轨、清洁会话抽屉、顶置多会话标签条、居中紧凑阅读流，以及将模型切换集成至底部悬浮输入胶囊的全新排版。
+- **右侧可折叠会话状态栏（`Ctrl+I`）**：实时展示上一轮完成耗时、上轮消耗、当前对话累计 Tokens 与输入/输出/缓存三段占比、工具执行汇总与涉及文件清单。
+- **划选文字即刻浮现「引用」条 + 输入框独立引用占位块**：彻底移除每条消息下方固定占行的引用栏；划选对话任意片段或右键即可将引用以独立 `“` 占位块添加到输入框上方，不污染正文输入，发送时自动展开并清空。
+- **LaTeX 数学公式渲染与输出文件卡片**：自动解析块级/行内 LaTeX 公式（`\frac`、上下标、希腊字母等），识别输出中真实存在的本地文件并渲染为交互卡片，右键支持选择「打开方式」（本机编辑器列表、Windows 原生对话框、跨平台自定义程序选择器）与在文件管理器中定位。
+- **Overview 默认以 `M` 为最小单位 + 四档历史使用率曲线**：Overview KPI 与每日方格统一以百万（`M`）展示（悬停显示精确 Tokens），新增可按**小时 / 天 / 月 / 年**切换的交互式历史使用率统计曲线。
+- **模型思考与流式交互动画**：矢量星轨脉冲核心、谐波声谱条与流光扫掠横幅，流式过程实时计时，空闲自动停表零占用。
 
 ## 软件截图
 
-最近 10 个对话以可折叠分组置顶，与文件夹使用同一条滚动条（当前源码、独立演示数据）：
+以下均为 **Pi Harbor 2.1.0** 跨平台版基于独立合成数据的真实窗口截图（不含任何真实项目与隐私会话）：
+
+**主对话界面：顶置多标签、LaTeX 公式渲染、输出文件卡片（右键选打开方式）、右侧可折叠状态栏与输入框独立引用占位块**
+
+![Pi Harbor 2.1.0 主对话界面与右侧状态栏](docs/images/v2-chat-inspector-quote.png)
+
+**Overview 首页：`M` 单位用量统计、小时／天／月／年四档历史使用率曲线与 28 天热力方格**
+
+![Pi Harbor 2.1.0 Overview 与历史使用率曲线](docs/images/v2-overview-trend.png)
+
+**`@` 文件补全、紧凑文件标签与底部胶囊模型选择器**
+
+![Pi Harbor 2.1.0 输入补全与文件标签](docs/images/v2-composer-completion.png)
+
+**`960×640` 最小窗口自适应：紧凑工具步骤折叠、代码块一键复制与表格排版**
+
+![Pi Harbor 2.1.0 最小窗口自适应布局](docs/images/v2-compact-minwindow.png)
+
+<details>
+<summary>查看早期版本历史截图（1.7.x）</summary>
 
 ![最近对话与完整文件夹列表](docs/images/recent-sessions.png)
-
-收起最近对话后，文件夹直接上移，小窗口也能利用整个侧栏：
-
 ![折叠最近对话后的小窗口布局](docs/images/recent-sessions-collapsed.png)
-
-以下为实际 WPF 应用截图。真实项目名称与会话标题在截图前使用不透明马赛克遮挡，右侧是演示内容；活动时间、布局和交互样式保持真实。
-
 ![项目会话、最近活动时间与紫色回到最新按钮](docs/images/overview.png)
-
 ![粘贴图片后的输入区和缩略图预览](docs/images/image-input.png)
-
-全局搜索示例（仅使用独立测试会话）：
-
 ![搜索标题与正文中的关键词](docs/images/search.png)
-
-Overview 与输出预览（全部使用独立生成的演示会话，不含真实项目数据）：
-
 ![每日 Token 方格和最近会话](docs/images/usage-overview.png)
-
 ![整轮折叠、输出图片预览和紧凑文件引用](docs/images/output-preview.png)
+
+</details>
 
 ## 下载与安装
 
@@ -64,20 +57,20 @@ Overview 与输出预览（全部使用独立生成的演示会话，不含真�
 
 | 文件 | 使用方式 |
 | --- | --- |
-| `Pi-Harbor-Avalonia-win-x64.zip` | Windows 跨平台 Avalonia 便携版（2.0 Obsidian Command 全新界面），解压后运行 `Pi-Harbor-Avalonia.exe` |
-| `Pi-Harbor-Setup-win-x64.exe` | Windows：当前用户安装、开始菜单入口、可选桌面快捷方式，支持升级和卸载 |
-| `Pi-Harbor-win-x64.zip` | Windows 便携版，解压后运行 `Pi-Harbor.exe` |
-| `pi-harbor_<版本>_amd64.deb` | Ubuntu/Debian：安装到 `/opt/pi-harbor`，提供 `pi-harbor` 命令与桌面图标 |
-| `Pi-Harbor-linux-x64.tar.gz` | Linux 便携版，解压后运行 `Pi-Harbor-Avalonia`，或执行包内 `install-linux.sh` |
+| `Pi-Harbor-Avalonia-win-x64.zip` | **Pi Harbor 跨平台桌面版（Windows x64 便携版，推荐）**：2.1 全新界面，解压后运行 `Pi-Harbor-Avalonia.exe` |
+| `pi-harbor_<版本>_amd64.deb` | **Pi Harbor 跨平台桌面版（Ubuntu/Debian x64）**：安装到 `/opt/pi-harbor`，提供 `pi-harbor` 命令与桌面图标 |
+| `Pi-Harbor-linux-x64.tar.gz` | **Pi Harbor 跨平台桌面版（Linux x64 便携版）**：解压后直接运行，或执行包内 `install-linux.sh` |
+| `Pi-Harbor-Setup-win-x64.exe` | Pi Harbor Windows 传统 WPF 安装版：当前用户安装、开始菜单入口、可选桌面快捷方式 |
+| `Pi-Harbor-win-x64.zip` | Pi Harbor Windows 传统 WPF 便携版：解压后运行 `Pi-Harbor.exe` |
 | `SHA256SUMS*.txt` | 对照 `Get-FileHash`（Windows）或 `sha256sum -c`（Linux）验证下载 |
 
 所有包均携带 .NET 运行库。GitHub 的 **Source code (zip)** 是源码包，不是可执行版。当前安装器未签名，Windows 可能显示发布者未知提示。
 
-Linux 桌面版使用 Avalonia 前端，与 Windows 共用同一套数据层和视图模型。
+Pi Harbor 跨平台版基于 Avalonia 构建，在 Windows 与 Ubuntu 上共享同一套核心数据层和视图模型：
 
 ```bash
 # 系统级安装（提供 /usr/bin/pi-harbor 与桌面入口）
-sudo apt install ./pi-harbor_2.0.0_amd64.deb
+sudo apt install ./pi-harbor_2.1.0_amd64.deb
 
 # 或者用户级安装（无需 root，默认装到 ~/.local）
 tar -xzf Pi-Harbor-linux-x64.tar.gz
@@ -158,7 +151,7 @@ Overview 读取默认会话目录中全部已发现 JSONL 的助手用量记录�
 
 “7 天内活跃”按最近 7×24 小时的最后活动时间统计，“总计”统计全部有效会话，两者均包含归档。默认列表隐藏归档，可切换“未归档／已归档／全部”；全局搜索始终包含归档。批量整理会先显示数量并确认，排除当前、未读、重点关注和处理中会话。归档只改变本机显示，不删除 JSONL、不释放磁盘空间，也不会自动清理旧会话。
 
-归档、未读及默认目录保存到 `%LOCALAPPDATA%\Pi Harbor\session-management.json`。Pi RPC 没有终端内置的 `/reload` 接口，因此 Harbor 通过重启当前会话的 Pi 进程加载配置；保留已保存上下文、输入草稿和附件，不重启其他会话。运行中的扩展内存状态会重新初始化，任务处理中不可重载。
+归档、未读及默认目录保存到 `%LOCALAPPDATA%\Pi Harbor\session-management.json`。Pi RPC 没有终端内置的 `/reload` 接口，因此 Pi Harbor 通过重启当前会话的 Pi 进程加载配置；保留已保存上下文、输入草稿和附件，不重启其他会话。运行中的扩展内存状态会重新初始化，任务处理中不可重载。
 
 ### 搜索与自定义名称
 
@@ -225,35 +218,26 @@ Linux 端的测试工程按操作系统选择目标框架：Windows 构建 `net1
 
 ### GitHub Release 配置
 
-已提供 Windows CI、Linux CI 和版本标签发布工作流。推送与项目版本一致的标签（当前源码为 `v1.9.0`）后，Windows 工作流自动测试、打包并创建带 **安装 EXE、便携 ZIP、SHA256SUMS** 的 Release 草稿；维护者检查后点击 Publish release，用户即可下载。
-
-Linux CI 在每次推送与 PR 上运行跨平台测试并构建 Debian 包与便携包，用于验证打包链路；对应的 `pi-harbor_<版本>_amd64.deb`、`Pi-Harbor-linux-x64.tar.gz` 与 `SHA256SUMS-linux.txt` 需要维护者手动附加到 Release（Windows 标签工作流只上传 Windows 资产）。
+已提供 Windows CI、Linux CI 和多平台版本标签发布工作流（`.github/workflows/release.yml`）。推送与项目版本一致的标签（当前源码为 `v2.1.0`）后，工作流会自动测试、打包并发布包含 **Windows 跨平台便携 ZIP、Ubuntu `.deb` / `.tar.gz`、Windows 传统安装 EXE / ZIP 与全部 `SHA256SUMS*.txt`** 的 GitHub Release。
 
 详细设置、标签命令、手动构建、权限与签名说明见 [GitHub 发布指南](docs/GITHUB_RELEASE.md)。
 
 ## 界面验收与截图
 
 ```powershell
-# 离线 Pi 输入区验收，不保存会话、不发送模型请求
-artifacts\Pi-Harbor-win-x64\Pi-Harbor.exe --qa-composer-capture-dir artifacts\qa\composer
-
-# 可公开截图：真实列表渲染前遮挡，仅用演示正文，不启动 Pi
-artifacts\Pi-Harbor-win-x64\Pi-Harbor.exe --capture-public-docs artifacts\qa\public
-
-# 搜索、Overview、文件引用、图片及整轮折叠 UI 验收：使用新目录，不启动 Pi
-artifacts\Pi-Harbor-win-x64\Pi-Harbor.exe --qa-search-capture-dir artifacts\qa\search
-
-# 大会话滚动验收
-artifacts\Pi-Harbor-win-x64\Pi-Harbor.exe --capture-session <session.jsonl> --qa-scroll-capture-dir artifacts\qa\scroll
+# Pi Harbor 跨平台版 7 项端到端实窗交互验收与脱敏截图（隔离合成数据，不启动真实 Pi）
+dotnet run --project src/PIHarness.Avalonia/PIHarness.Avalonia.csproj -c Release -- --qa-verify-dir artifacts/qa-verify
 ```
 
 原始 QA 默认保存在 Git 忽略的 `artifacts/`。公开前检查实际图像，不要上传未经脱敏的会话截图。
 
 ## 架构与排查
 
-- `PIHarness.Core`：JSONL 解析、会话目录与 Pi RPC 子进程。
-- `PIHarness.App`：WPF、聊天状态、Markdown、输入与滚动交互。
-- `PIHarness.Tests`：无第三方测试框架的验收程序。
+- `PIHarness.Core`：JSONL 解析、会话目录、历史用量索引与 Pi RPC 子进程。
+- `PIHarness.ViewModels`：跨平台共享视图模型、LaTeX 公式与输出文件检测、引用占位与 M 单位统计。
+- `PIHarness.Avalonia`：Pi Harbor 跨平台桌面前端（Windows + Ubuntu），含 Obsidian Command 布局、历史使用率曲线与思考动画。
+- `PIHarness.App`：Windows 传统 WPF 桌面前端。
+- `PIHarness.Tests`：无第三方测试框架的跨平台自动化回归测试套件。
 
 应用启动 `pi --mode rpc --approve`，通过 stdin/stdout UTF-8 JSONL 通信，不启动本地网络服务。
 
