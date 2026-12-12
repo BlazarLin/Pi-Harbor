@@ -1,5 +1,6 @@
 # Created: 2026-09-06
-# Purpose: Test and publish the self-contained Windows x64 Pi Harbor package.
+# Purpose: Test and publish the self-contained Windows x64 Pi Harbor (Avalonia) portable ZIP
+#          and optional Inno Setup installer. Legacy Windows WPF packaging is retired.
 
 param([switch]$IncludeInstaller, [switch]$SkipSmokeCapture, [string]$IsccPath, [string]$PublishDirectory)
 
@@ -12,15 +13,15 @@ if (-not $publishDir.StartsWith($artifactsRoot.TrimEnd('\') + '\', [StringCompar
     throw 'PublishDirectory must be a child of artifacts.'
 }
 # Check before any removal so a user can keep the previous build open.
-$runningApp = Get-Process -Name 'Pi-Harbor' -ErrorAction SilentlyContinue | Where-Object {
+$runningApp = Get-Process -Name 'Pi-Harbor-Avalonia' -ErrorAction SilentlyContinue | Where-Object {
     $_.Path -and $_.Path.StartsWith($publishDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 if ($runningApp) { throw 'This publish directory is running. Use -PublishDirectory artifacts/Pi-Harbor-next-win-x64 to keep it open.' }
 $zipPath = Join-Path $artifactsRoot 'Pi-Harbor-win-x64.zip'
 $testScript = Join-Path $PSScriptRoot 'run-tests.ps1'
 $iconScript = Join-Path $PSScriptRoot 'generate-app-icon.ps1'
-$appProject = Join-Path $repoRoot 'src\PIHarness.App\PIHarness.App.csproj'
-$smokeCapture = Join-Path $artifactsRoot 'Pi-Harbor-release-smoke.png'
+$appProject = Join-Path $repoRoot 'src\PIHarness.Avalonia\PIHarness.Avalonia.csproj'
+$smokeDir = Join-Path $artifactsRoot 'Pi-Harbor-release-smoke'
 
 function Remove-OwnedPath([string]$targetPath) {
     if (-not (Test-Path -LiteralPath $targetPath)) {
@@ -49,7 +50,7 @@ if ($LASTEXITCODE -ne 0) {
 New-Item -ItemType Directory -Path $artifactsRoot -Force | Out-Null
 Remove-OwnedPath $publishDir
 Remove-OwnedPath $zipPath
-Remove-OwnedPath $smokeCapture
+Remove-OwnedPath $smokeDir
 
 dotnet publish $appProject `
     -c Release `
@@ -63,31 +64,46 @@ if ($LASTEXITCODE -ne 0) {
     throw "Publish failed with exit code $LASTEXITCODE"
 }
 
-$mainExecutable = Join-Path $publishDir 'Pi-Harbor.exe'
+$mainExecutable = Join-Path $publishDir 'Pi-Harbor-Avalonia.exe'
 if (-not (Test-Path -LiteralPath $mainExecutable)) {
-    throw 'Pi-Harbor.exe was not generated'
+    throw 'Pi-Harbor-Avalonia.exe was not generated'
 }
 
-if (-not $SkipSmokeCapture) {
-$smokeProcess = Start-Process -FilePath $mainExecutable `
-    -ArgumentList @('--capture-ui', $smokeCapture) `
+$versionOutFile = Join-Path $artifactsRoot 'Pi-Harbor-version-smoke.txt'
+Remove-OwnedPath $versionOutFile
+$versionProc = Start-Process -FilePath $mainExecutable `
+    -ArgumentList @('--version') `
+    -RedirectStandardOutput $versionOutFile `
     -WindowStyle Hidden `
     -Wait `
     -PassThru
-if ($smokeProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $smokeCapture)) {
-    throw "Pi Harbor startup smoke test failed with exit code $($smokeProcess.ExitCode)"
+$versionOutput = if (Test-Path -LiteralPath $versionOutFile) { (Get-Content -LiteralPath $versionOutFile -Raw).Trim() } else { '' }
+Remove-OwnedPath $versionOutFile
+if ($versionProc.ExitCode -ne 0 -or -not ($versionOutput -match 'Pi Harbor')) {
+    throw "Pi Harbor --version smoke check failed (exit=$($versionProc.ExitCode)): $versionOutput"
 }
+Write-Output "Version smoke check passed: $versionOutput"
+
+if (-not $SkipSmokeCapture) {
+    $smokeProcess = Start-Process -FilePath $mainExecutable `
+        -ArgumentList @('--qa-verify-dir', $smokeDir) `
+        -WindowStyle Hidden `
+        -Wait `
+        -PassThru
+    $qaReport = Join-Path $smokeDir 'qa-report.txt'
+    if ($smokeProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $qaReport)) {
+        throw "Pi Harbor startup QA smoke test failed with exit code $($smokeProcess.ExitCode)"
+    }
 }
 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $publishDir
 Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD-PARTY-NOTICES.md') -Destination $publishDir
 
-# Runtime packs are package downloads, not necessarily listed in assets.libraries.
-# Read the versions actually bundled by publish and fail if their licenses are missing.
-$assets = Get-Content -LiteralPath (Join-Path $repoRoot 'src/PIHarness.App/obj/project.assets.json') -Raw | ConvertFrom-Json
-$runtimeConfig = Get-Content -LiteralPath (Join-Path $publishDir 'Pi-Harbor.runtimeconfig.json') -Raw | ConvertFrom-Json
+# Read the .NET runtime pack actually bundled by publish and include its license files.
+$assets = Get-Content -LiteralPath (Join-Path $repoRoot 'src/PIHarness.Avalonia/obj/project.assets.json') -Raw | ConvertFrom-Json
+$runtimeConfig = Get-Content -LiteralPath (Join-Path $publishDir 'Pi-Harbor-Avalonia.runtimeconfig.json') -Raw | ConvertFrom-Json
 $frameworks = @($runtimeConfig.runtimeOptions.includedFrameworks)
-if ($frameworks.Count -lt 2) { throw 'Expected self-contained .NET and Windows Desktop runtime versions.' }
+if ($frameworks.Count -lt 1) { throw 'Expected self-contained .NET runtime version in runtimeconfig.json.' }
 foreach ($framework in $frameworks) {
     $packageId = ($framework.name + '.Runtime.win-x64').ToLowerInvariant()
     $packageDir = $null
@@ -102,14 +118,6 @@ foreach ($framework in $frameworks) {
     if (-not ($licenseFiles | Where-Object { $_.Name -match '^LICENSE(\.TXT)?$' })) { throw "Missing license: $packageId" }
     $licenseFiles | Copy-Item -Destination $licenseDir
 }
-
-$toastPackageId = 'microsoft.toolkit.uwp.notifications'
-$toastVersion = ($assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'Microsoft.Toolkit.Uwp.Notifications/*' }) -replace '^.*/', ''
-$toastLicense = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object { Join-Path $_ "$toastPackageId/$toastVersion/License.md" } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-if (-not $toastLicense) { throw 'Missing notification toolkit license.' }
-$toastLicenseDir = Join-Path $publishDir "licenses/$toastPackageId"
-New-Item -ItemType Directory -Path $toastLicenseDir -Force | Out-Null
-Copy-Item -LiteralPath $toastLicense -Destination $toastLicenseDir
 
 Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
 $fileCount = (Get-ChildItem -LiteralPath $publishDir -File).Count

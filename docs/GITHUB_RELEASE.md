@@ -1,9 +1,11 @@
-# GitHub 开源与 Windows 发布
+# GitHub 开源与多平台发布
+
+> **发布策略**：传统 Windows WPF 版本（`src/PIHarness.App`）已取消发布与打包；所有 Windows 与 Linux 发行包均由跨平台 **Avalonia 前端（`src/PIHarness.Avalonia`）** 构建，Windows 端同时提供 Inno Setup 直装版（`Pi-Harbor-Setup-win-x64.exe`）与便携版（`Pi-Harbor-win-x64.zip`）。
 
 ## 已配置的流程
 
-- `.github/workflows/ci.yml`：`main` 更新及 Pull Request 自动运行完整测试，使用只读权限。
-- `.github/workflows/release.yml`：推送 `v*` 标签后校验标签与项目版本一致，生成自包含 ZIP、安装 EXE 和 SHA-256 文件，上传到 **Release 草稿**。公开的 Release 不会被重复运行覆盖。
+- `.github/workflows/ci.yml` / `.github/workflows/ci-linux.yml`：`main` 更新及 Pull Request 自动运行 Windows 与 Linux 完整测试，使用只读权限。
+- `.github/workflows/release.yml`：推送 `v*` 标签后校验标签与 `src/PIHarness.Avalonia/PIHarness.Avalonia.csproj` 版本一致，并行构建 Windows Avalonia 直装版 EXE / 便携版 ZIP（并执行安装/升级/卸载校验）与 Ubuntu `.deb` / `.tar.gz`，统一发布到 GitHub Release。公开的 Release 不会被重复运行覆盖。
 - Actions → Windows Release → Run workflow：手动构建；选择分支时只生成 Actions artifacts，选择有效版本标签时创建/更新 Release 草稿。
 - 依赖的 Actions 固定到完整 commit SHA，由 Dependabot 每月检查更新。
 
@@ -12,7 +14,7 @@ GitHub Windows 2025 runner 目前包含 Inno Setup 6；脚本会查找 `ISCC.exe
 ## 发布新版本
 
 1. 将本地代码推送到 `BlazarLin/Pi-Harbor`，确认仓库 Settings → Actions 允许工作流运行。发布 job 已声明 `contents: write`，组织策略不得禁止此权限。
-2. 确认 `src/PIHarness.App/PIHarness.App.csproj` 中 Version、AssemblyVersion、FileVersion、InformationalVersion 一致，README 与 CHANGELOG 更新。当前源码为 `1.7.1`。
+2. 确认 `src/PIHarness.Avalonia/PIHarness.Avalonia.csproj` 与 `src/PIHarness.ViewModels/PIHarness.ViewModels.csproj` 中 Version、AssemblyVersion、FileVersion、InformationalVersion 一致，README 与 CHANGELOG 更新。
 3. 本机运行完整测试、Release UI 验收和安装/卸载验收；公开截图只使用 `docs/images/` 的脱敏图。
 4. 提交并推送代码后，创建与版本一致的标签：
 

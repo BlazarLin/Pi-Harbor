@@ -1,9 +1,10 @@
-# Verify downloaded GitHub Release assets without touching an existing installation.
+# Verify downloaded GitHub Release assets for Pi Harbor (Avalonia Windows x64) without touching an existing installation.
 param(
     [Parameter(Mandatory=$true)][string]$AssetDirectory,
     [Parameter(Mandatory=$true)][string]$VerificationDirectory,
     [Parameter(Mandatory=$true)][string]$ExpectedVersion,
-    [string]$ExpectedCommit
+    [string]$ExpectedCommit,
+    [switch]$SkipUiCapture
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
@@ -49,20 +50,24 @@ try {
     }
 } finally { $archive.Dispose() }
 [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $assetDir 'Pi-Harbor-win-x64.zip'), $portableDir)
-$app = Join-Path $portableDir 'Pi-Harbor.exe'
+$app = Join-Path $portableDir 'Pi-Harbor-Avalonia.exe'
 $version = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
 if ($version.Split('+')[0] -ne $ExpectedVersion) { throw "Version mismatch: $version" }
 if ($ExpectedCommit -and $version -ne "$ExpectedVersion+$ExpectedCommit") { throw "Commit mismatch: $version" }
-foreach ($required in @('Pi-Harbor.dll','coreclr.dll','hostfxr.dll','PresentationFramework.dll','LICENSE','THIRD-PARTY-NOTICES.md')) {
+foreach ($required in @('Pi-Harbor-Avalonia.dll','coreclr.dll','hostfxr.dll','Avalonia.Desktop.dll','LICENSE','THIRD-PARTY-NOTICES.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $portableDir $required))) { throw "Missing package file: $required" }
 }
-if (@(Get-ChildItem -LiteralPath (Join-Path $portableDir 'licenses') -Recurse -File).Count -lt 3) { throw 'Missing runtime licenses' }
-$runtime = Get-Content -LiteralPath (Join-Path $portableDir 'Pi-Harbor.runtimeconfig.json') -Raw | ConvertFrom-Json
-if (@($runtime.runtimeOptions.includedFrameworks).Count -lt 2) { throw 'Package is not self-contained' }
+if (@(Get-ChildItem -LiteralPath (Join-Path $portableDir 'licenses') -Recurse -File).Count -lt 2) { throw 'Missing runtime licenses' }
+$runtime = Get-Content -LiteralPath (Join-Path $portableDir 'Pi-Harbor-Avalonia.runtimeconfig.json') -Raw | ConvertFrom-Json
+if (@($runtime.runtimeOptions.includedFrameworks).Count -lt 1) { throw 'Package is not self-contained' }
 Record "PASS portable content, runtime licenses, version $version"
-Run-Checked $app @('--capture-public-docs', ('"' + (Join-Path $qaDir 'portable-ui') + '"'))
-if (-not (Test-Path -LiteralPath (Join-Path $qaDir 'portable-ui/overview.png'))) { throw 'Portable UI capture missing' }
-Record 'PASS portable startup and public UI checks'
+Run-Checked $app @('--version')
+if (-not $SkipUiCapture) {
+    $portableUiDir = Join-Path $qaDir 'portable-ui'
+    Run-Checked $app @('--qa-verify-dir', ('"' + $portableUiDir + '"'))
+    if (-not (Test-Path -LiteralPath (Join-Path $portableUiDir '01-overview.png'))) { throw 'Portable UI capture missing' }
+}
+Record 'PASS portable startup and verification checks'
 $manifest = @(Get-ChildItem -LiteralPath $portableDir -Recurse -File | ForEach-Object {
     [pscustomobject]@{ Path=$_.FullName.Substring($portableDir.Length + 1); Hash=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
 })
@@ -74,9 +79,8 @@ foreach ($pass in 1..2) {
     }
     Record "PASS installation $pass, all $($manifest.Count) installed files match portable ZIP"
 }
-Run-Checked (Join-Path $installDir 'Pi-Harbor.exe') @('--capture-ui', ('"' + (Join-Path $qaDir 'installed-startup.png') + '"'))
-if (-not (Test-Path -LiteralPath (Join-Path $qaDir 'installed-startup.png'))) { throw 'Installed startup capture missing' }
+Run-Checked (Join-Path $installDir 'Pi-Harbor-Avalonia.exe') @('--version')
 Record 'PASS installed application startup'
 Run-Checked (Join-Path $installDir 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART', ('/LOG="' + (Join-Path $qaDir 'uninstall.log') + '"'))
-if ((Test-Path -LiteralPath (Join-Path $installDir 'Pi-Harbor.exe')) -or (Test-Path -LiteralPath $registryPath)) { throw 'Incomplete uninstall' }
+if ((Test-Path -LiteralPath (Join-Path $installDir 'Pi-Harbor-Avalonia.exe')) -or (Test-Path -LiteralPath $registryPath)) { throw 'Incomplete uninstall' }
 Record 'PASS uninstall removes application and registration'

@@ -1,4 +1,5 @@
 ; Compile with scripts/build-installer.ps1. Stable AppId supports in-place upgrades.
+; Packages the cross-platform Avalonia frontend (legacy Windows WPF packaging is retired).
 #ifndef AppVersion
   #error AppVersion must be supplied by the build script
 #endif
@@ -8,6 +9,7 @@
 #ifndef OutputDirPath
   #error OutputDirPath must be supplied by the build script
 #endif
+#define AppExeName "Pi-Harbor-Avalonia.exe"
 
 [Setup]
 AppId={{194394EC-A8BE-4DAB-8E69-B1B73DD96B1F}
@@ -26,7 +28,7 @@ MinVersion=10.0
 OutputDir={#OutputDirPath}
 OutputBaseFilename=Pi-Harbor-Setup-win-x64
 SetupIconFile=..\src\PIHarness.App\Assets\Pi-Harbor.ico
-UninstallDisplayIcon={app}\Pi-Harbor.exe
+UninstallDisplayIcon={app}\{#AppExeName}
 LicenseFile=..\LICENSE
 Compression=lzma2
 SolidCompression=yes
@@ -45,13 +47,10 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Pi Harbor"; Filename: "{app}\Pi-Harbor.exe"
-Name: "{autodesktop}\Pi Harbor"; Filename: "{app}\Pi-Harbor.exe"; Tasks: desktopicon
+Name: "{group}\Pi Harbor"; Filename: "{app}\{#AppExeName}"
+Name: "{autodesktop}\Pi Harbor"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Pi-Harbor.exe"; Description: "Launch Pi Harbor"; Flags: nowait postinstall skipifsilent
-
-[UninstallRun]
-Filename: "{app}\Pi-Harbor.exe"; Parameters: "--uninstall-notifications"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveToastRegistration"
+Filename: "{app}\{#AppExeName}"; Description: "Launch Pi Harbor"; Flags: nowait postinstall skipifsilent
 
 ; No user-session, project, credential, or settings directories are removed on uninstall.

@@ -69,8 +69,25 @@ internal static class ApplicationFeatureContractTests
         AssertEx.True(viewModelSource.Contains("$\"{ProductName} {ApplicationVersion} — {ProductSubtitle}\"", StringComparison.Ordinal), "窗口标题必须同时表达主品牌和副标题");
         AssertEx.True(releaseScript.Contains("'Pi-Harbor-win-x64'", StringComparison.Ordinal), "发布目录必须使用新品牌名");
         AssertEx.True(releaseScript.Contains("'Pi-Harbor-win-x64.zip'", StringComparison.Ordinal), "发布压缩包必须使用新品牌名");
-        AssertEx.True(releaseScript.Contains("'Pi-Harbor.exe'", StringComparison.Ordinal), "发布入口必须使用新品牌名");
+        AssertEx.True(releaseScript.Contains("PIHarness.Avalonia.csproj", StringComparison.Ordinal) &&
+                      releaseScript.Contains("'Pi-Harbor-Avalonia.exe'", StringComparison.Ordinal),
+            "Windows 发布脚本必须统一构建跨平台 Avalonia 前端");
+        AssertEx.False(releaseScript.Contains("PIHarness.App.csproj", StringComparison.Ordinal),
+            "Windows 发布脚本不得再打包已取消的传统 WPF 版本");
         AssertEx.False(releaseScript.Contains("'PI-Harness-win-x64'", StringComparison.Ordinal), "发布脚本不得继续生成旧品牌目录");
+
+        var issContent = File.ReadAllText(Path.Combine(repoRoot, "packaging", "Pi-Harbor.iss"));
+        AssertEx.True(issContent.Contains("Pi-Harbor-Avalonia.exe", StringComparison.Ordinal) &&
+                      issContent.Contains("OutputBaseFilename=Pi-Harbor-Setup-win-x64", StringComparison.Ordinal),
+            "Windows 直装版 Inno Setup 脚本必须指向 Avalonia 可执行文件");
+
+        var releaseWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "release.yml"));
+        AssertEx.False(releaseWorkflow.Contains("package-windows-wpf", StringComparison.Ordinal) ||
+                       releaseWorkflow.Contains("PIHarness.App.csproj", StringComparison.Ordinal),
+            "Release 工作流必须彻底移除传统 WPF 发布任务");
+        AssertEx.True(releaseWorkflow.Contains("PIHarness.Avalonia.csproj", StringComparison.Ordinal) &&
+                      releaseWorkflow.Contains("Pi-Harbor-Setup-win-x64.exe", StringComparison.Ordinal),
+            "Release 工作流必须包含 Avalonia Windows 直装版发布");
     }
 
     [TestCase("TEST-22E", "窗口关闭流程可重入且只执行一次异步回收")]

@@ -57,14 +57,13 @@
 
 | 文件 | 使用方式 |
 | --- | --- |
-| `Pi-Harbor-Avalonia-win-x64.zip` | **Pi Harbor 跨平台桌面版（Windows x64 便携版，推荐）**：2.1 全新界面，解压后运行 `Pi-Harbor-Avalonia.exe` |
-| `pi-harbor_<版本>_amd64.deb` | **Pi Harbor 跨平台桌面版（Ubuntu/Debian x64）**：安装到 `/opt/pi-harbor`，提供 `pi-harbor` 命令与桌面图标 |
-| `Pi-Harbor-linux-x64.tar.gz` | **Pi Harbor 跨平台桌面版（Linux x64 便携版）**：解压后直接运行，或执行包内 `install-linux.sh` |
-| `Pi-Harbor-Setup-win-x64.exe` | Pi Harbor Windows 传统 WPF 安装版：当前用户安装、开始菜单入口、可选桌面快捷方式 |
-| `Pi-Harbor-win-x64.zip` | Pi Harbor Windows 传统 WPF 便携版：解压后运行 `Pi-Harbor.exe` |
+| `Pi-Harbor-Setup-win-x64.exe` | **Windows x64 直装版（推荐）**：跨平台 Avalonia 桌面版安装器，支持当前用户安装、开始菜单入口、可选桌面快捷方式、覆盖升级与干净卸载 |
+| `Pi-Harbor-win-x64.zip` | **Windows x64 便携版**：跨平台 Avalonia 桌面版，解压后运行 `Pi-Harbor-Avalonia.exe` |
+| `pi-harbor_<版本>_amd64.deb` | **Ubuntu/Debian x64 安装包**：安装到 `/opt/pi-harbor`，提供 `pi-harbor` 命令与桌面图标 |
+| `Pi-Harbor-linux-x64.tar.gz` | **Linux x64 便携版**：解压后运行 `Pi-Harbor-Avalonia`，或执行包内 `install-linux.sh` |
 | `SHA256SUMS*.txt` | 对照 `Get-FileHash`（Windows）或 `sha256sum -c`（Linux）验证下载 |
 
-所有包均携带 .NET 运行库。GitHub 的 **Source code (zip)** 是源码包，不是可执行版。当前安装器未签名，Windows 可能显示发布者未知提示。
+所有包均携带 .NET 运行库，统一由跨平台 Avalonia 前端构建（传统 Windows WPF 版本已停止打包与发布）。GitHub 的 **Source code (zip)** 是源码包，不是可执行版。当前安装器未签名，Windows 可能显示发布者未知提示。
 
 Pi Harbor 跨平台版基于 Avalonia 构建，在 Windows 与 Ubuntu 上共享同一套核心数据层和视图模型：
 
@@ -181,19 +180,19 @@ Overview 读取默认会话目录中全部已发现 JSONL 的助手用量记录�
 
 ### Windows
 
-需要 Windows x64 和 .NET 10 SDK。WPF 前端使用 Microsoft.Toolkit.Uwp.Notifications 发送系统通知；自包含发布需恢复官方运行库包。
+需要 Windows x64 和 .NET 10 SDK（统一构建跨平台 Avalonia 桌面版，不再打包传统 WPF 版）：
 
 ```powershell
 git clone https://github.com/BlazarLin/Pi-Harbor.git
 cd Pi-Harbor
-dotnet build Pi-Harbor.sln -c Debug
+dotnet build src/PIHarness.Avalonia/PIHarness.Avalonia.csproj -c Release
 powershell -NoProfile -File scripts/run-tests.ps1
 powershell -NoProfile -File scripts/build-release.ps1
 ```
 
 输出位于 `artifacts/Pi-Harbor-win-x64/` 和 `artifacts/Pi-Harbor-win-x64.zip`。
 
-安装 [Inno Setup 6](https://jrsoftware.org/isdl.php) 后，同时生成安装 EXE：
+安装 [Inno Setup 6](https://jrsoftware.org/isdl.php) 后，同时生成 Windows 直装版安装器 `artifacts/Pi-Harbor-Setup-win-x64.exe`：
 
 ```powershell
 powershell -NoProfile -File scripts/build-release.ps1 -IncludeInstaller
@@ -218,7 +217,7 @@ Linux 端的测试工程按操作系统选择目标框架：Windows 构建 `net1
 
 ### GitHub Release 配置
 
-已提供 Windows CI、Linux CI 和多平台版本标签发布工作流（`.github/workflows/release.yml`）。推送与项目版本一致的标签（当前源码为 `v2.1.0`）后，工作流会自动测试、打包并发布包含 **Windows 跨平台便携 ZIP、Ubuntu `.deb` / `.tar.gz`、Windows 传统安装 EXE / ZIP 与全部 `SHA256SUMS*.txt`** 的 GitHub Release。
+已提供 Windows CI、Linux CI 和多平台版本标签发布工作流（`.github/workflows/release.yml`）。推送与项目版本一致的标签（当前源码为 `v2.1.0`）后，工作流会自动测试、打包并发布统一基于 Avalonia 跨平台前端的 **Windows 直装版 EXE、Windows 便携 ZIP、Ubuntu `.deb` / `.tar.gz` 与全部 `SHA256SUMS*.txt`**（传统 Windows WPF 版本已取消打包发布）。
 
 详细设置、标签命令、手动构建、权限与签名说明见 [GitHub 发布指南](docs/GITHUB_RELEASE.md)。
 

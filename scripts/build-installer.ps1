@@ -1,4 +1,4 @@
-# Build a per-user Windows installer from the already tested self-contained package.
+# Build a per-user Windows installer for Pi Harbor (Avalonia) from the tested self-contained package.
 param([string]$IsccPath, [string]$PublishDirectory)
 
 $ErrorActionPreference = 'Stop'
@@ -6,12 +6,12 @@ $repoRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 $publishDir = Join-Path $repoRoot 'artifacts/Pi-Harbor-win-x64'
 if ($PublishDirectory) { $publishDir = [IO.Path]::GetFullPath($PublishDirectory) }
 $outputDir = Join-Path $repoRoot 'artifacts'
-[xml]$project = Get-Content -LiteralPath (Join-Path $repoRoot 'src/PIHarness.App/PIHarness.App.csproj') -Encoding UTF8 -Raw
+[xml]$project = Get-Content -LiteralPath (Join-Path $repoRoot 'src/PIHarness.Avalonia/PIHarness.Avalonia.csproj') -Encoding UTF8 -Raw
 $appVersion = [string]$project.Project.PropertyGroup.Version
-$mainExe = Join-Path $publishDir 'Pi-Harbor.exe'
+$mainExe = Join-Path $publishDir 'Pi-Harbor-Avalonia.exe'
 if (-not (Test-Path -LiteralPath $mainExe)) { throw 'Run scripts/build-release.ps1 first.' }
 if ((Get-Item -LiteralPath $mainExe).VersionInfo.ProductVersion.Split('+')[0] -ne $appVersion) {
-    throw 'Published executable version does not match the project. Rebuild the release first.'
+    throw 'Published executable version does not match PIHarness.Avalonia.csproj. Rebuild the release first.'
 }
 
 if (-not $IsccPath) {
